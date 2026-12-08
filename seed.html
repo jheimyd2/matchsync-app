@@ -52,6 +52,12 @@
       <p class="muted">Se suben las fotos al bucket y luego se crean los perfiles con <code>POST /api/seed</code>.</p>
       <button id="btnSeed" class="btn-primary block" type="button">Subir fotos y sembrar</button>
       <div id="seedResult" class="notice hidden" style="margin-top:16px"></div>
+
+      <h3 class="view-title" style="margin-top:24px">4. Borrar semillas</h3>
+      <p class="muted">Borra SOLO los perfiles con <code>is_seed = true</code> y sus fotos del bucket
+      <code>avatars</code>. Los usuarios reales no se tocan.</p>
+      <button id="btnDeleteSeeds" class="btn-danger block" type="button">Borrar todos los perfiles semilla</button>
+      <div id="deleteResult" class="notice hidden" style="margin-top:16px"></div>
     </main>
   </div>
   <div id="toast" class="toast"></div>
@@ -200,6 +206,31 @@
     $('btnDemo').addEventListener('click', () => { list = DEMO.map((p) => ({ ...p, photos: [] })); renderList(); toast('10 demo cargados'); });
     $('btnClearList').addEventListener('click', () => { list = []; renderList(); });
     $('btnSeed').addEventListener('click', seed);
+    $('btnDeleteSeeds').addEventListener('click', async () => {
+      const key = $('seedKey').value.trim();
+      const result = $('deleteResult');
+      result.classList.add('hidden');
+      if (!key) { toast('Escribe la clave (seed_key)'); return; }
+      if (!confirm('¿Borrar TODOS los perfiles semilla y sus fotos? Los usuarios reales no se tocan.')) return;
+      $('btnDeleteSeeds').disabled = true;
+      try {
+        const res = await fetch(`${API_BASE}/seed`, {
+          method: 'DELETE',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ seed_key: key }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || ('Error ' + res.status));
+        result.textContent = `Borrados: ${data.deleted_profiles} perfiles semilla y ${data.deleted_photos} fotos.`;
+        result.classList.remove('hidden');
+        toast('Semillas borradas');
+      } catch (e) {
+        result.textContent = 'Error: ' + (e.message || 'no se pudo borrar');
+        result.classList.remove('hidden');
+      } finally {
+        $('btnDeleteSeeds').disabled = false;
+      }
+    });
 
     const dz = $('dropZone');
     dz.addEventListener('click', () => $('fileInput').click());
