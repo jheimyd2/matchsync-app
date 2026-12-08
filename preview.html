@@ -595,7 +595,248 @@
 
     function escapeHtml(str) {
       return String(str ?? '')
-        .replace(/&/g, '&')
-        .replace(/</g, '<')
-        .replace(/>/g, '>')
-        .replace(/"/
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function esc(v) { return escapeHtml(v); }
+    const BTN = 'w-full py-3.5 rounded-2xl bg-rose-500 hover:bg-rose-400 text-white font-bold text-sm transition cursor-pointer';
+    const BTN2 = 'flex-1 py-3 rounded-2xl bg-white/10 hover:bg-white/15 text-white font-bold text-sm transition cursor-pointer';
+    const INPUT = 'w-full px-3.5 py-3 rounded-2xl bg-white/5 border border-white/10 text-white text-sm outline-none focus:border-rose-400';
+    const LABEL = 'block text-xs font-bold text-zinc-300 mb-1.5 mt-4';
+
+    function updateChrome() {
+      document.getElementById('langToggleBtn').textContent = t('langBtn');
+      document.getElementById('swipeCounterBadge').textContent = state.swipesInBatch + '/' + BATCH_LIMIT;
+      [['navDiscover', 'discover'], ['navMatches', 'matches'], ['navProfile', 'profile']].forEach(([id, scr]) => {
+        const el = document.getElementById(id);
+        el.textContent = t(id);
+        el.className = 'py-2.5 px-2 rounded-2xl text-xs font-bold transition cursor-pointer ' +
+          (state.screen === scr ? 'bg-rose-500 text-white' : 'bg-white/5 text-zinc-400 hover:bg-white/10');
+      });
+    }
+
+    function render() {
+      updateChrome();
+      const c = document.getElementById('appContent');
+      if (state.screen === 'discover') c.innerHTML = discoverHtml();
+      else if (state.screen === 'matches') c.innerHTML = matchesHtml();
+      else if (state.screen === 'profile') c.innerHTML = profileHtml();
+      else c.innerHTML = onboardingHtml();
+    }
+
+    function optionButtons(field, options) {
+      return '<div class="flex flex-wrap gap-2">' + Object.entries(options).map(([k, label]) =>
+        `<button type="button" onclick="setUserField('${field}','${k}')" class="px-3.5 py-2.5 rounded-full text-xs font-bold cursor-pointer ${state.user[field] === k ? 'bg-rose-500 text-white' : 'bg-white/10 text-zinc-300'}">${label}</button>`).join('') + '</div>';
+    }
+
+    function onboardingHtml() {
+      const step = state.onboardingStep || 0;
+      if (step === 0) {
+        return `<div class="flex-1 flex flex-col justify-center text-center py-8">
+          <div class="text-6xl mb-5">♥</div>
+          <span class="self-center text-[11px] px-3 py-1 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30 font-bold">${t('welcomeBadge')}</span>
+          <h1 class="text-3xl font-extrabold leading-tight mt-5">${t('welcomeTitle')}</h1>
+          <p class="text-sm text-zinc-400 leading-relaxed mt-3 px-2">${t('welcomeSubtitle')}</p>
+          <p class="text-xs text-zinc-300 bg-white/5 border border-white/10 rounded-2xl px-3.5 py-2.5 mt-6">${state.hasTelegram ? t('tgPrefilled') : t('tgBrowserFallback')}</p>
+          <button type="button" onclick="goStep(1)" class="${BTN} mt-6">${t('getStartedBtn')}</button>
+        </div>`;
+      }
+      let body = '';
+      if (step === 1) {
+        body = `<p class="text-xs text-zinc-300 bg-white/5 border border-white/10 rounded-2xl px-3.5 py-2.5">${state.hasTelegram ? t('tgPrefilled') : t('tgBrowserFallback')}</p>
+          <label class="${LABEL}">${t('nameLabel')}</label>
+          <input class="${INPUT}" value="${esc(state.user.name)}" placeholder="${t('namePlaceholder')}" oninput="updateUserField('name', this.value)" />
+          <label class="${LABEL}">${t('ageLabel')}</label>
+          <input type="number" min="18" max="99" class="${INPUT}" value="${esc(state.user.age)}" oninput="updateUserField('age', this.value)" />
+          <label class="${LABEL}">${t('phoneLabel')}</label>
+          <input type="tel" class="${INPUT}" value="${esc(state.user.phone)}" placeholder="${t('phonePlaceholder')}" oninput="updateUserField('phone', this.value)" />
+          <p class="text-[11px] text-zinc-500 mt-1.5">${state.phoneSource === 'telegram_private' ? t('phoneTgPrivate') : t('phoneTgAuto')} · ${t('phoneHint')}</p>
+          <p class="text-[11px] font-bold text-zinc-400 mt-4 mb-2">${t('tgSimTitle')}</p>
+          <div class="flex gap-2">
+            <button type="button" onclick="setTelegramPrivacyMode('public')" class="${BTN2}">${t('tgSimPublicBtn')}</button>
+            <button type="button" onclick="setTelegramPrivacyMode('private')" class="${BTN2}">${t('tgSimPrivateBtn')}</button>
+          </div>
+          <label class="${LABEL}">${t('iAmLabel')}</label>${optionButtons('gender', t('genderOptions'))}
+          <label class="${LABEL}">${t('lookingForLabel')}</label>${optionButtons('lookingFor', t('prefOptions'))}`;
+      } else if (step === 2) {
+        body = `<h2 class="text-2xl font-extrabold">${t('interestsTitle')}</h2>
+          <p class="text-sm text-zinc-400 mt-1 mb-5">${t('interestsSubtitle')}</p>
+          <div class="flex flex-wrap gap-2">${INTEREST_OPTIONS.map((i) =>
+            `<button type="button" onclick="toggleInterest('${i}')" class="px-3.5 py-2.5 rounded-full text-xs font-bold cursor-pointer ${state.user.interests.includes(i) ? 'bg-rose-500 text-white' : 'bg-white/10 text-zinc-300'}">${i}</button>`).join('')}</div>`;
+      } else {
+        body = `<h2 class="text-2xl font-extrabold">${t('photoTitle')}</h2>
+          <p class="text-sm text-zinc-400 mt-1 mb-4">${t('photoSubtitle')}</p>
+          <div class="grid grid-cols-3 gap-2">${state.user.photos.map((src, i) =>
+            `<div class="relative"><img src="${esc(src)}" class="w-full h-28 object-cover rounded-2xl" alt="" />
+             ${state.user.favoritePhotoIndex === i ? `<span class="absolute top-1.5 left-1.5 text-[10px] bg-black/60 px-2 py-0.5 rounded-full">${t('favoriteBadge')}</span>` : ''}
+             <div class="flex gap-1 mt-1"><button type="button" onclick="setFavoritePhoto(${i})" class="flex-1 text-[10px] py-1.5 rounded-full bg-white/10 cursor-pointer">${t('setFavoriteBtn')}</button>
+             <button type="button" onclick="removePhoto(${i})" class="flex-1 text-[10px] py-1.5 rounded-full bg-white/10 cursor-pointer">✕</button></div></div>`).join('')}</div>
+          <label class="${BTN2} block text-center mt-4 cursor-pointer">${t('uploadPhotoBtn')}<input type="file" accept="image/*" class="hidden" onchange="uploadPhoto(event)" /></label>
+          <div class="grid grid-cols-4 gap-2 mt-3">${PRESET_PHOTOS.map((src, i) =>
+            `<img src="${esc(src)}" onclick="addPresetPhoto(${i})" class="w-full h-20 object-cover rounded-2xl cursor-pointer hover:opacity-80" alt="" />`).join('')}</div>`;
+      }
+      return `<div class="flex-1 overflow-y-auto pb-2">
+        <p class="text-[11px] font-bold text-rose-300 uppercase tracking-wider mb-1">${t('stepPrefix')} ${step} ${t('ofWord')} 3</p>
+        <div class="h-1.5 rounded-full bg-white/10 mb-5"><div class="h-full rounded-full bg-rose-500" style="width:${step * 33.33}%"></div></div>
+        ${body}</div>
+        <div class="flex gap-2 pt-3 shrink-0">
+          <button type="button" onclick="goStep(${step - 1})" class="${BTN2}">${t('backBtn')}</button>
+          ${step < 3
+            ? `<button type="button" onclick="goStep(${step + 1})" class="${BTN} flex-1">${t('continueBtn')}</button>`
+            : `<button type="button" onclick="finishOnboarding()" class="${BTN} flex-1">${t('finishBtn')}</button>`}
+        </div>`;
+    }
+
+    function goStep(n) { state.onboardingStep = Math.max(0, Math.min(3, n)); state.screen = 'onboarding'; persistState(); render(); }
+    function finishOnboarding() { state.screen = 'discover'; persistState(); render(); }
+    function updateUserField(field, value) { state.user[field] = field === 'age' ? Number(value) || '' : value; persistState(); }
+    function setUserField(field, value) { state.user[field] = value; persistState(); render(); }
+    function toggleInterest(i) {
+      const list = state.user.interests;
+      state.user.interests = list.includes(i) ? list.filter((x) => x !== i) : [...list, i];
+      persistState(); render();
+    }
+    function addPhotoSrc(src) {
+      if (state.user.photos.length >= MAX_PHOTOS) { showStatus(t('maxPhotosMsg')); return; }
+      if (!state.user.photos.includes(src)) state.user.photos.push(src);
+      persistState(); render(); showStatus(t('photoUpdated'));
+    }
+    function addPresetPhoto(i) { addPhotoSrc(PRESET_PHOTOS[i]); }
+    function uploadPhoto(ev) {
+      const file = ev.target.files && ev.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => addPhotoSrc(String(reader.result));
+      reader.readAsDataURL(file);
+    }
+    function setFavoritePhoto(i) { state.user.favoritePhotoIndex = i; persistState(); render(); showStatus(t('favoriteUpdated')); }
+    function removePhoto(i) {
+      state.user.photos.splice(i, 1);
+      if (state.user.favoritePhotoIndex >= state.user.photos.length) state.user.favoritePhotoIndex = 0;
+      persistState(); render(); showStatus(t('photoRemoved'));
+    }
+
+    function discoverHtml() {
+      if (state.swipesInBatch >= BATCH_LIMIT || isHoursQuotaExhausted()) {
+        return `<div class="flex-1 flex flex-col justify-center text-center">
+          <div class="text-5xl mb-4">⏳</div><h2 class="text-xl font-extrabold">${t('limitNotice')}</h2>
+          <p class="text-sm text-zinc-400 mt-2 mb-6">${t('limitSubtitle')}</p>
+          <button type="button" onclick="reloadProfiles()" class="${BTN}">${t('reloadBtn')}</button></div>`;
+      }
+      syncBatchAndCycle();
+      const p = state.queue[0];
+      if (!p) {
+        return `<div class="flex-1 flex flex-col justify-center text-center">
+          <h2 class="text-xl font-extrabold">${t('emptyTitle')}</h2>
+          <p class="text-sm text-zinc-400 mt-2 mb-6">${t('emptySubtitle')}</p>
+          <button type="button" onclick="reloadProfiles()" class="${BTN}">${t('reloadBtn')}</button></div>`;
+      }
+      return `<div class="flex-1 flex flex-col">
+        <div class="swipe-card relative rounded-[28px] overflow-hidden bg-white/5 border border-white/10">
+          <img src="${esc(p.photo)}" class="w-full h-[380px] object-cover" alt="${esc(p.name)}" />
+          <div class="absolute inset-x-0 bottom-0 p-4 bg-gradient-to-t from-black/85 to-transparent">
+            <h2 class="text-2xl font-extrabold">${esc(p.name)}, ${esc(p.age)} <span class="text-sm font-semibold text-zinc-300">· ${getAllowedDistance(p.miles)}</span></h2>
+            <p class="text-xs text-emerald-300 font-semibold">● ${t('onlineNow')}${p.isSeed ? ' · ' + t('seedBadge') : ''}</p>
+            <p class="text-sm text-zinc-200 mt-1.5">${esc(p.bio)}</p>
+            <div class="flex flex-wrap gap-1.5 mt-2.5">${(p.tags || []).map((tag) => `<span class="text-[11px] px-2.5 py-1 rounded-full bg-white/15 font-semibold">${esc(tag)}</span>`).join('')}</div>
+          </div>
+        </div>
+        <div class="flex gap-2 mt-3">
+          <button type="button" onclick="swipeProfile('pass')" class="${BTN2}">${t('passBtn')}</button>
+          <button type="button" onclick="swipeProfile('like')" class="${BTN} flex-1">${t('likeBtn')}</button>
+        </div>
+        <button type="button" onclick="reportCurrent()" class="text-[11px] text-zinc-500 font-semibold mt-3 cursor-pointer">${t('reportBlockBtn')}</button>
+      </div>`;
+    }
+
+    function swipeProfile(action) {
+      const p = state.queue[0];
+      if (!p) return;
+      state.swipesInBatch += 1;
+      if (!state.seenIds.includes(p.id)) state.seenIds.push(p.id);
+      state.queue.shift();
+      state.activePhotoIndex = 0;
+      const isMatch = action === 'like' && p.likesBack && !state.matches.some((m) => m.id === p.id);
+      if (isMatch) state.matches.push(p);
+      persistState(); render();
+      if (isMatch) showStatus(t('matchWith', p.name));
+    }
+    function reportCurrent() {
+      const p = state.queue[0];
+      if (!p) return;
+      if (!state.blockedIds.includes(p.id)) state.blockedIds.push(p.id);
+      state.queue.shift();
+      persistState(); render(); showStatus(t('reportedMsg'));
+    }
+    function reloadProfiles() {
+      state.swipesInBatch = 0;
+      state.windowStartedAt = Date.now();
+      state.queue = createRefilledQueue(state.blockedIds);
+      state.activePhotoIndex = 0;
+      persistState(); render();
+    }
+
+    function matchesHtml() {
+      const active = state.matches.find((m) => m.id === state.activeChatMatchId);
+      if (active) {
+        const msgs = state.messagesByMatch[active.id] || [];
+        return `<div class="flex-1 flex flex-col">
+          <button type="button" onclick="closeChat()" class="self-start text-xs font-bold text-zinc-300 mb-3 cursor-pointer">${t('closeDetailBtn')}</button>
+          <div class="flex items-center gap-3 mb-4"><img src="${esc(active.photo)}" class="w-12 h-12 rounded-full object-cover" alt="" />
+          <div><h2 class="font-extrabold">${esc(active.name)}</h2><p class="text-[11px] text-emerald-300">● ${t('onlineNow')}</p></div></div>
+          <div class="flex-1 overflow-y-auto space-y-2 pb-3">${msgs.map((m) =>
+            `<div class="${m.from === 'me' ? 'text-right' : ''}"><span class="inline-block px-3.5 py-2.5 rounded-2xl text-sm ${m.from === 'me' ? 'bg-rose-500 text-white' : 'bg-white/10 text-zinc-100'}">${esc(m.text)}</span></div>`).join('')}</div>
+          <div class="flex gap-2 pt-2 shrink-0"><input id="chatInput" class="${INPUT} flex-1" placeholder="${t('chatPlaceholder')}" onkeydown="if(event.key==='Enter')sendChat(${active.id})" />
+          <button type="button" onclick="sendChat(${active.id})" class="px-5 rounded-2xl bg-rose-500 text-white font-bold text-sm cursor-pointer">${t('sendBtn')}</button></div>
+        </div>`;
+      }
+      return `<div class="flex-1 overflow-y-auto">
+        <h2 class="text-2xl font-extrabold">${t('matchesTitle')}</h2>
+        <p class="text-sm text-zinc-400 mt-1 mb-5">${t('matchesSubtitle')}</p>
+        ${state.matches.length ? state.matches.map((m) =>
+          `<button type="button" onclick="openChat(${m.id})" class="w-full flex items-center gap-3 p-3 rounded-3xl bg-white/5 border border-white/10 mb-2 text-left cursor-pointer hover:bg-white/10">
+            <img src="${esc(m.photo)}" class="w-14 h-14 rounded-full object-cover" alt="" />
+            <span class="flex-1"><span class="block font-extrabold">${esc(m.name)}, ${esc(m.age)}</span>
+            <span class="block text-xs text-zinc-400 truncate">${esc(m.bio)}</span></span>
+            <span class="text-xs font-bold text-rose-300">${t('openChatBtn')}</span></button>`).join('')
+          : `<p class="text-sm text-zinc-400 text-center py-10">${t('noMatchesText')}</p>`}
+      </div>`;
+    }
+    function openChat(id) { state.activeChatMatchId = id; persistState(); render(); }
+    function closeChat() { state.activeChatMatchId = null; persistState(); render(); }
+    function sendChat(id) {
+      const input = document.getElementById('chatInput');
+      const text = input ? input.value.trim() : '';
+      if (!text) return;
+      if (!Array.isArray(state.messagesByMatch[id])) state.messagesByMatch[id] = [];
+      state.messagesByMatch[id].push({ from: 'me', text, at: Date.now() });
+      persistState(); render();
+    }
+
+    function profileHtml() {
+      const photo = state.user.photos[state.user.favoritePhotoIndex] || state.user.photos[0] || PRESET_PHOTOS[0];
+      return `<div class="flex-1 overflow-y-auto pb-2 text-center">
+        <h2 class="text-2xl font-extrabold text-left">${t('profileTitle')}</h2>
+        <img src="${esc(photo)}" class="w-28 h-28 rounded-full object-cover mx-auto mt-5 border-4 border-rose-500/40" alt="" />
+        <h3 class="text-xl font-extrabold mt-3">${esc(state.user.name)}, ${esc(state.user.age)}</h3>
+        <div class="flex flex-wrap justify-center gap-1.5 mt-3">${state.user.interests.map((i) => `<span class="text-[11px] px-2.5 py-1 rounded-full bg-white/10 font-semibold">${esc(i)}</span>`).join('')}</div>
+        <label class="${LABEL} text-left">${t('bioLabel')}</label>
+        <textarea id="profileBio" rows="3" class="${INPUT} text-left" placeholder="${t('bioPlaceholder')}">${esc(state.user.bio)}</textarea>
+        <button type="button" onclick="saveProfile()" class="${BTN} mt-4">${t('saveProfileBtn')}</button>
+        <button type="button" onclick="goStep(0)" class="${BTN2} w-full mt-2">${t('replayOnboardingBtn')}</button>
+      </div>`;
+    }
+    function saveProfile() {
+      const bio = document.getElementById('profileBio');
+      if (bio) state.user.bio = bio.value;
+      persistState(); render(); showStatus(t('profileSavedMsg'));
+    }
+
+    render();
+  </script>
+</body>
+</html>
