@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MatchSync — Live Preview</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      background: #09090c;
+      color: #ffffff;
+      margin: 0;
+      min-height: 100vh;
+    }
+    .swipe-card {
+      touch-action: none;
+      user-select: none;
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+    }
+    .swipe-card.dragging {
+      transition: none;
+    }
+    .blurred-next-photo {
+      filter: blur(24px) brightness(0.72);
+      transform: scale(1.14);
+    }
+    ::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.16);
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-3 sm:p-6">
+  <div class="w-full max-w-[410px] min-h-[720px] max-h-[840px] rounded-[34px] bg-[#111116] border border-white/10 shadow-2xl overflow-hidden flex flex-col justify-between relative">
+    <!-- Top Header -->
+    <header class="px-4 pt-4 pb-2.5 flex items-center justify-between border-b border-white/10 bg-[#111116]/95 backdrop-blur z-20 shrink-0">
+      <div class="flex items-center gap-2">
+        <span class="text-xl font-extrabold tracking-tight text-white">MatchSync</span>
+        <span class="text-[11px] px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30 font-semibold">
+          ♥ SYNC
+        </span>
+      </div>
+      <div class="flex items-center gap-2">
+        <span id="swipeCounterBadge" class="text-[11px] text-zinc-400 font-medium">0/20</span>
+        <button
+          id="resetDemoDataBtn"
+          type="button"
+          onclick="resetDemoStorage()"
+          title="Reset demo data"
+          class="px-2.5 py-1 rounded-full bg-white/5 hover:bg-white/15 border border-white/10 text-[11px] font-semibold text-zinc-300 transition cursor-pointer"
+        >
+          ↺
+        </button>
+        <button
+          id="langToggleBtn"
+          type="button"
+          onclick="toggleLanguage()"
+          class="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-semibold text-white transition cursor-pointer"
+        >
+          Español
+        </button>
+      </div>
+    </header>
+
+    <!-- Status Toast -->
+    <div id="statusBanner" class="hidden mx-4 mt-2.5 px-3.5 py-2 rounded-2xl bg-white/10 border border-white/15 text-xs text-zinc-100 text-center font-medium z-20 shrink-0"></div>
+
+    <!-- Main Dynamic Content -->
+    <main id="appContent" class="flex-1 px-4 py-3 flex flex-col justify-between overflow-y-auto"></main>
+
+    <!-- Bottom Navigation -->
+    <nav id="bottomNav" class="px-3 pb-4 pt-2 border-t border-white/10 bg-[#111116]/95 backdrop-blur grid grid-cols-3 gap-1.5 z-20 shrink-0">
+      <button
+        id="navDiscover"
+        type="button"
+        onclick="switchScreen('discover')"
+        class="py-2.5 px-2 rounded-2xl text-xs font-bold transition cursor-pointer"
+      >
+        🔍 Discover
+      </button>
+      <button
+        id="navMatches"
+        type="button"
+        onclick="switchScreen('matches')"
+        class="py-2.5 px-2 rounded-2xl text-xs font-bold transition cursor-pointer"
+      >
+        💬 Matches
+      </button>
+      <button
+        id="navProfile"
+        type="button"
+        onclick="switchScreen('profile')"
+        class="py-2.5 px-2 rounded-2xl text-xs font-bold transition cursor-pointer"
+      >
+        👤 Profile
+      </button>
+    </nav>
+  </div>
+
+  <script>
+    const COPY = {
+      en: {
+        langBtn: 'Español',
+        navDiscover: '🔍 Discover',
+        navMatches: '💬 Matches',
+        navProfile: '👤 Profile',
+        welcomeBadge: '✨ MatchSync',
+        welcomeTitle: 'Meet people on your wavelength.',
+        welcomeSubtitle: 'Quick setup with your Telegram profile, smooth swipes, and clear limits.',
+        getStartedBtn: '🚀 Get Started',
+        stepPrefix: 'Step',
+        ofWord: 'of',
+        tgPrefilled: '✅ Prefilled from Telegram',
+        tgBrowserFallback: '🌐 Browser preview mode (Telegram not detected)',
+        nameLabel: '👤 Name',
+        namePlaceholder: 'Your name',
+        ageLabel: '🎂 Age',
+        phoneLabel: '📱 Phone number (Optional)',
+        phonePlaceholder: '+1 555 019 2834',
+        phoneTgAuto: '⚡ Auto-extracted from Telegram',
+        phoneTgPrivate: '🔒 Hidden in Telegram — Optional manual entry',
+        tgSimTitle: 'Telegram Privacy Mode (Live Test):',
+        tgSimPublicBtn: '🔓 Public Number',
+        tgSimPrivateBtn: '🛡️ Private (Nobody)',
+        phoneHint: '🔒 Private for system use only. Never shown to other users.',
+        iAmLabel: '🪞 I am',
+        genderOptions: {
+          woman: '👩 Woman',
+          man: '👨 Man',
+          nonbinary: '🌈 Non-binary'
+        },
+        lookingForLabel: '💘 Looking for',
+        prefOptions: {
+          everyone: '🌍 Everyone',
+          women: '👩 Women',
+          men: '👨 Men'
+        },
+        interestsTitle: '✨ Interests',
+        interestsSubtitle: 'Select topics you enjoy.',
+        photoTitle: '📸 Profile Photo',
+        photoSubtitle: 'Upload a photo from your device or choose one below.',
+        uploadPhotoBtn: '📤 Upload Photo',
+        setFavoriteBtn: '⭐ Favorite',
+        favoriteBadge: '⭐ Favorite',
+        favoriteUpdated: '⭐ Favorite profile photo updated!',
+        photoRemoved: '🗑️ Photo removed.',
+        maxPhotosMsg: '⚠️ Maximum 6 photos reached.',
+        backBtn: '⬅️ Back',
+        continueBtn: '➡️ Continue',
+        finishBtn: '🚀 Enter MatchSync',
+        passBtn: '❌ Pass',
+        likeBtn: '❤️ Like',
+        reportBlockBtn: '🚨 Report / Block',
+        limitNotice: '⏳ Next 20 profiles unlock in 12 Hours',
+        limitSubtitle: 'You have reached your current session quota. Reset or reload batch to continue previewing.',
+        emptyTitle: '✨ No more profiles right now',
+        emptySubtitle: 'You have seen all profiles in this batch. Reload to browse again.',
+        reloadBtn: '🔄 Reload Profiles',
+        matchesTitle: '💬 Matches',
+        matchesSubtitle: 'Tap a match to chat in real time.',
+        noMatchesText: 'No matches yet. Swipe right in Discover to connect.',
+        matchWith: (name) => `🎉 It's a Match with ${name}!`,
+        profileTitle: '👤 Profile',
+        bioLabel: '📝 Bio',
+        bioPlaceholder: 'Write a short bio...',
+        saveProfileBtn: '💾 Save Changes',
+        profileSavedMsg: '✅ Profile details saved!',
+        replayOnboardingBtn: '🚀 Replay Welcome',
+        photoUpdated: '📸 Profile photo updated!',
+        reportedMsg: '🚨 Profile hidden.',
+        closeDetailBtn: '⬅️ Back to Discover',
+        openChatBtn: '💬 Message',
+        chatPlaceholder: 'Write a message...',
+        sendBtn: 'Send',
+        seedChatUnlockedMsg: (name) => `💬 Direct chat unlocked with ${name}!`,
+        phoneSavedMsg: '🔒 Private phone number saved for system use only.',
+        demoResetMsg: '↺ Demo data reset & saved to localStorage.',
+        formatMiles: (miles) => `${miles} mi`,
+        likeStamp: 'LIKE',
+        passStamp: 'PASS',
+        onlineNow: 'Online now',
+        seedBadge: 'Seed Match'
+      },
+      es: {
+        langBtn: 'English',
+        navDiscover: '🔍 Descubrir',
+        navMatches: '💬 Matches',
+        navProfile: '👤 Perfil',
+        welcomeBadge: '✨ MatchSync',
+        welcomeTitle: 'Conoce personas en tu misma sintonía.',
+        welcomeSubtitle: 'Configuración rápida con tu perfil de Telegram, swipes fluidos y límites claros.',
+        getStartedBtn: '🚀 Comenzar',
+        stepPrefix: 'Paso',
+        ofWord: 'de',
+        tgPrefilled: '✅ Prellenado desde Telegram',
+        tgBrowserFallback: '🌐 Modo vista previa en navegador (sin sesión de Telegram)',
+        nameLabel: '👤 Nombre',
+        namePlaceholder: 'Tu nombre',
+        ageLabel: '🎂 Edad',
+        phoneLabel: '📱 Número de teléfono (Opcional)',
+        phonePlaceholder: '+52 55 1234 5678',
+        phoneTgAuto: '⚡ Extraído automáticamente de Telegram',
+        phoneTgPrivate: '🔒 Número oculto en Telegram — Ingreso manual opcional',
+        tgSimTitle: 'Modo de Privacidad Telegram (Prueba en vivo):',
+        tgSimPublicBtn: '🔓 Número Público',
+        tgSimPrivateBtn: '🛡️ Privado (Nadie)',
+        phoneHint: '🔒 Privado solo para uso del sistema. Nunca se muestra a otros usuarios.',
+        iAmLabel: '🪞 Soy',
+        genderOptions: {
+          woman: '👩 Mujer',
+          man: '👨 Hombre',
+          nonbinary: '🌈 No binario'
+        },
+        lookingForLabel: '💘 Busco',
+        prefOptions: {
+          everyone: '🌍 Todos',
+          women: '👩 Mujeres',
+          men: '👨 Hombres'
+        },
+        interestsTitle: '✨ Intereses',
+        interestsSubtitle: 'Selecciona los temas que disfrutas.',
+        photoTitle: '📸 Foto de perfil',
+        photoSubtitle: 'Sube una foto desde tu dispositivo o elige una abajo.',
+        uploadPhotoBtn: '📤 Subir foto',
+        setFavoriteBtn: '⭐ Favorita',
+        favoriteBadge: '⭐ Favorita',
+        favoriteUpdated: '⭐ ¡Foto favorita actualizada!',
+        photoRemoved: '🗑️ Foto eliminada.',
+        maxPhotosMsg: '⚠️ Máximo 6 fotos permitidas.',
+        backBtn: '⬅️ Atrás',
+        continueBtn: '➡️ Continuar',
+        finishBtn: '🚀 Entrar a MatchSync',
+        passBtn: '❌ Pasar',
+        likeBtn: '❤️ Me gusta',
+        reportBlockBtn: '🚨 Reportar / Bloquear',
+        limitNotice: '⏳ Los próximos 20 perfiles se desbloquean en 12 horas',
+        limitSubtitle: 'Has alcanzado el límite de tu sesión actual. Recarga el lote para seguir probando.',
+        emptyTitle: '✨ No hay más perfiles por ahora',
+        emptySubtitle: 'Ya viste todos los perfiles de este lote. Recarga para explorar de nuevo.',
+        reloadBtn: '🔄 Recargar perfiles',
+        matchesTitle: '💬 Matches',
+        matchesSubtitle: 'Toca un match para chatear en tiempo real.',
+        noMatchesText: 'Aún no tienes matches. Desliza a la derecha en Descubrir para conectar.',
+        matchWith: (name) => `🎉 ¡Hiciste Match con ${name}!`,
+        profileTitle: '👤 Perfil',
+        bioLabel: '📝 Biografía',
+        bioPlaceholder: 'Escribe una breve biografía...',
+        saveProfileBtn: '💾 Guardar cambios',
+        profileSavedMsg: '✅ ¡Cambios del perfil guardados!',
+        replayOnboardingBtn: '🚀 Repetir bienvenida',
+        photoUpdated: '📸 ¡Foto de perfil actualizada!',
+        reportedMsg: '🚨 Perfil ocultado.',
+        closeDetailBtn: '⬅️ Volver a Descubrir',
+        openChatBtn: '💬 Mensaje',
+        chatPlaceholder: 'Escribe un mensaje...',
+        sendBtn: 'Enviar',
+        seedChatUnlockedMsg: (name) => `💬 ¡Chat directo desbloqueado con ${name}!`,
+        phoneSavedMsg: '🔒 Número privado guardado solo para uso del sistema.',
+        demoResetMsg: '↺ Datos de prueba reiniciados y guardados en localStorage.',
+        formatMiles: (miles) => `${miles} mi`,
+        likeStamp: 'ME GUSTA',
+        passStamp: 'PASAR',
+        onlineNow: 'En línea ahora',
+        seedBadge: 'Match directo'
+      }
+    };
+
+    function t(key, ...args) {
+      const langPack = COPY[state?.lang] || COPY.en;
+      const val = langPack[key] !== undefined ? langPack[key] : COPY.en[key];
+      if (typeof val === 'function') return val(...args);
+      return val !== undefined ? val : key;
+    }
+
+    const MILE_1_4 = '1.4', MILE_0_2 = '0.2', MILE_1_8 = '1.8', MILE_0_5 = '0.5', MILE_1_1 = '1.1';
+    const MILE_2_0 = '2.0', MILE_0_3 = '0.3', MILE_0_9 = '0.9', MILE_1_6 = '1.6', MILE_0_7 = '0.7';
+    const MILE_1_3 = '1.3', MILE_0_4 = '0.4', MILE_1_7 = '1.7', MILE_0_8 = '0.8', MILE_1_2 = '1.2';
+    const MILE_0_6 = '0.6', MILE_1_9 = '1.9', MILE_1_0 = '1.0', MILE_1_5 = '1.5';
+
+    const ALLOWED_MILES = [
+      MILE_1_4, MILE_0_2, MILE_1_8, MILE_0_5, MILE_1_1, MILE_2_0, MILE_0_3,
+      MILE_0_9, MILE_1_6, MILE_0_7, MILE_1_3, MILE_0_4, MILE_1_7, MILE_0_8,
+      MILE_1_2, MILE_0_6, MILE_1_9, MILE_1_0, MILE_1_5
+    ];
+
+    function getRandomAllowedMile() {
+      return ALLOWED_MILES[Math.floor(Math.random() * ALLOWED_MILES.length)];
+    }
+
+    function normalizeMileValue(miles) {
+      const str = typeof miles === 'number' ? miles.toFixed(1) : String(miles ?? '').trim();
+      return ALLOWED_MILES.includes(str) ? str : getRandomAllowedMile();
+    }
+
+    function getAllowedDistance(miles) {
+      return t('formatMiles', normalizeMileValue(miles));
+    }
+
+    function buildProfileWithRandomMile(profileData = {}) {
+      return { ...profileData, miles: getRandomAllowedMile() };
+    }
+
+    const SAMPLE_PROFILES = [
+      buildProfileWithRandomMile({
+        id: 1,
+        name: 'Elena',
+        age: 25,
+        bio: 'Morning coffee runs, film photography, and weekend beach trips.',
+        tags: ['Coffee', 'Photography', 'Beach'],
+        photo: 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=800&q=80',
+        photos: [
+          'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=800&q=80',
+          'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=800&q=80',
+          'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80'
+        ],
+        likesBack: true,
+        isSeed: true
+      }),
+      buildProfileWithRandomMile({
+        id: 2,
+        name: 'Camila',
+        age: 27,
+        bio: 'Live music, street tacos, and discovering cozy bookshops.',
+        tags: ['Concerts', 'Foodie', 'Books'],
+        photo: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=800&q=80',
+        photos: [
+          'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=800&q=80',
+          'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=800&q=80'
+        ],
+        likesBack: false,
+        isSeed: false
+      }),
+      buildProfileWithRandomMile({
+        id: 3,
+        name: 'Sofia',
+        age: 24,
+        bio: 'Art galleries, late-night espresso, and spontaneous road trips.',
+        tags: ['Art', 'Road Trips', 'Music'],
+        photo: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=800&q=80',
+        photos: [
+          'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=800&q=80',
+          'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=800&q=80'
+        ],
+        likesBack: true,
+        isSeed: true
+      }),
+      buildProfileWithRandomMile({
+        id: 4,
+        name: 'Valeria',
+        age: 28,
+        bio: 'Sunset hikes, pilates, and trying new matcha spots.',
+        tags: ['Fitness', 'Outdoors', 'Travel'],
+        photo: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80',
+        photos: [
+          'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80',
+          'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=800&q=80'
+        ],
+        likesBack: true,
+        isSeed: false
+      }),
+      buildProfileWithRandomMile({
+        id: 5,
+        name: 'Daniel',
+        age: 29,
+        bio: 'Design nerd, vinyl records, and Sunday cooking sessions.',
+        tags: ['Design', 'Music', 'Tech'],
+        photo: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=800&q=80',
+        photos: [
+          'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=800&q=80',
+          'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=800&q=80'
+        ],
+        likesBack: false,
+        isSeed: false
+      }),
+      buildProfileWithRandomMile({
+        id: 6,
+        name: 'Mateo',
+        age: 26,
+        bio: 'Trail running, craft espresso, and golden retriever walks.',
+        tags: ['Pets', 'Coffee', 'Outdoors'],
+        photo: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=800&q=80',
+        photos: [
+          'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=800&q=80',
+          'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=800&q=80'
+        ],
+        likesBack: true,
+        isSeed: false
+      })
+    ];
+
+    const PRESET_PHOTOS = [
+      'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80'
+    ];
+
+    const INTEREST_OPTIONS = [
+      'Coffee', 'Music', 'Travel', 'Fitness', 'Gaming', 'Concerts', 'Beach', 'Books',
+      'Dancing', 'Tech', 'Pets', 'Nightlife', 'Photography', 'Foodie', 'Art', 'Outdoors'
+    ];
+
+    const BATCH_LIMIT = 20;
+    const MAX_PHOTOS = 6;
+    const SESSION_WINDOW_HOURS = 12;
+    const STORAGE_KEY = 'matchsync_live_preview_state_v1';
+
+    function detectTelegramContext() {
+      try {
+        const tg = window.Telegram && window.Telegram.WebApp;
+        if (tg) {
+          if (typeof tg.ready === 'function') tg.ready();
+          if (typeof tg.expand === 'function') tg.expand();
+          const tgUser = tg.initDataUnsafe && tg.initDataUnsafe.user;
+          if (tgUser) {
+            const fullName = [tgUser.first_name, tgUser.last_name].filter(Boolean).join(' ').trim();
+            const publicPhone = tgUser.phone_number || '';
+            return {
+              hasTelegram: true,
+              name: fullName || 'Alex',
+              username: tgUser.username || '',
+              phone: publicPhone,
+              phoneSource: publicPhone ? 'telegram_public' : 'telegram_private'
+            };
+          }
+        }
+      } catch (_) {}
+      return {
+        hasTelegram: false,
+        name: 'Alex',
+        username: '',
+        phone: '+1 555 019 2834',
+        phoneSource: 'telegram_public'
+      };
+    }
+
+    function setTelegramPrivacyMode(mode) {
+      if (mode === 'public') {
+        state.phoneSource = 'telegram_public';
+        if (!state.user.phone || !state.user.phone.trim()) {
+          state.user.phone = '+1 555 019 2834';
+        }
+      } else {
+        state.phoneSource = 'telegram_private';
+        state.user.phone = '';
+      }
+      persistState();
+      render();
+    }
+
+    function createRefilledQueue(excludeIds = []) {
+      const pool = SAMPLE_PROFILES.filter((p) => !excludeIds.includes(p.id));
+      const base = pool.length ? pool : SAMPLE_PROFILES;
+      return [...base].sort(() => Math.random() - 0.5).map((p) => buildProfileWithRandomMile(p));
+    }
+
+    function createInitialState() {
+      const tgInfo = detectTelegramContext();
+      return {
+        lang: 'en',
+        screen: 'onboarding',
+        onboardingStep: 0,
+        swipesInBatch: 0,
+        windowStartedAt: Date.now(),
+        activePhotoIndex: 0,
+        detailProfileId: null,
+        activeChatMatchId: null,
+        blockedIds: [],
+        seenIds: [],
+        queue: createRefilledQueue(),
+        matches: [],
+        unlockedChats: [],
+        messagesByMatch: {},
+        hasTelegram: tgInfo.hasTelegram,
+        phoneSource: tgInfo.phoneSource,
+        user: {
+          name: tgInfo.name,
+          age: 26,
+          phone: tgInfo.phone,
+          gender: 'man',
+          lookingFor: 'everyone',
+          bio: 'Exploring coffee shops, live sets, and spontaneous weekend drives.',
+          interests: ['Coffee', 'Music', 'Travel', 'Tech'],
+          photos: [PRESET_PHOTOS[0], PRESET_PHOTOS[1]],
+          favoritePhotoIndex: 0
+        }
+      };
+    }
+
+    function isHoursQuotaExhausted() {
+      if (!state.windowStartedAt) {
+        state.windowStartedAt = Date.now();
+        persistState();
+        return false;
+      }
+      return (Date.now() - state.windowStartedAt) / (1000 * 60 * 60) >= SESSION_WINDOW_HOURS;
+    }
+
+    function persistState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (_) {}
+    }
+
+    function loadPersistedState() {
+      const base = createInitialState();
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return base;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object') return base;
+        const merged = {
+          ...base,
+          ...parsed,
+          user: { ...base.user, ...(parsed.user && typeof parsed.user === 'object' ? parsed.user : {}) },
+          queue: Array.isArray(parsed.queue) && parsed.queue.length
+            ? parsed.queue.map((p) => ({ ...p, miles: normalizeMileValue(p.miles) }))
+            : createRefilledQueue(),
+          matches: Array.isArray(parsed.matches) ? parsed.matches : [],
+          unlockedChats: Array.isArray(parsed.unlockedChats) ? parsed.unlockedChats : [],
+          messagesByMatch: parsed.messagesByMatch && typeof parsed.messagesByMatch === 'object' ? parsed.messagesByMatch : {},
+          seenIds: Array.isArray(parsed.seenIds) ? parsed.seenIds : [],
+          blockedIds: Array.isArray(parsed.blockedIds) ? parsed.blockedIds : []
+        };
+        if (!merged.windowStartedAt) merged.windowStartedAt = Date.now();
+        return merged;
+      } catch (_) {
+        return base;
+      }
+    }
+
+    function resetDemoStorage() {
+      try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
+      state = createInitialState();
+      state.queue = createRefilledQueue();
+      state.windowStartedAt = Date.now();
+      persistState();
+      render();
+      showStatus(t('demoResetMsg'));
+    }
+
+    function syncBatchAndCycle() {
+      if (isHoursQuotaExhausted() || state.swipesInBatch >= BATCH_LIMIT) return false;
+      if (!Array.isArray(state.queue) || state.queue.length === 0) {
+        const excluded = [...state.blockedIds];
+        const lastId = state.seenIds[state.seenIds.length - 1];
+        if (lastId && excluded.length < SAMPLE_PROFILES.length - 1) excluded.push(lastId);
+        state.queue = createRefilledQueue(excluded);
+        state.activePhotoIndex = 0;
+      }
+      return true;
+    }
+
+    let state = loadPersistedState();
+    let statusTimer = null;
+
+    function showStatus(msg) {
+      const banner = document.getElementById('statusBanner');
+      if (!banner) return;
+      banner.textContent = msg;
+      banner.classList.remove('hidden');
+      clearTimeout(statusTimer);
+      statusTimer = setTimeout(() => banner.classList.add('hidden'), 3000);
+    }
+
+    function toggleLanguage() {
+      state.lang = state.lang === 'en' ? 'es' : 'en';
+      persistState();
+      render();
+    }
+
+    function switchScreen(screenName) {
+      state.screen = screenName;
+      state.detailProfileId = null;
+      if (screenName !== 'matches') state.activeChatMatchId = null;
+      persistState();
+      render();
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&')
+        .replace(/</g, '<')
+        .replace(/>/g, '>')
+        .replace(/"/
