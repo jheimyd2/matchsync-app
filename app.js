@@ -2,6 +2,9 @@
 // La API vive en Netlify aunque esta página se sirva desde GitHub Pages.
 // Base fija oficial: ningún parámetro de URL puede redirigir la sesión.
 const API_BASE = 'https://matchsync-sd4g.netlify.app/api';
+// Subida de fotos: mismo mecanismo que seed.html (bucket público "avatars").
+const SUPABASE_URL = 'https://grpkajqzhiohaewhqgyh.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdycGthanF6aGlvaGFld2hxZ3loIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY0OTk2MTAsImV4cCI6MjExMjA3NTYxMH0.kYc-1GVipdKkp7yRH5J6xuxa9Fopo5Nb-aGHmf0JdBw';
 
 let tg = null;
 let me = null;
@@ -16,6 +19,9 @@ let sendBusy = false;
 let actionBusy = false;
 let chatMessages = [];
 let chatHasMore = false;
+let feedRemaining = null;
+let feedResetAt = null;
+const FEED_LIMIT = 12;
 
 function $(id) { return document.getElementById(id); }
 function esc(s) {
@@ -119,6 +125,46 @@ async function deleteAccount() {
   }
 }
 
+async function uploadProfilePhoto(file) {
+  const status = $('photoStatus');
+  const btn = $('btnUploadPhoto');
+  if (!file) return;
+  if (!file.type || !file.type.startsWith('image/')) {
+    status.textContent = 'Elige una imagen válida.';
+    return;
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    status.textContent = 'La foto pesa más de 5 MB. Elige una más liviana.';
+    return;
+  }
+  const current = $('fPhotos').value.split('\n').map((s) => s.trim()).filter(Boolean);
+  if (current.length >= 6) {
+    status.textContent = 'Ya tienes 6 fotos, el máximo.';
+    return;
+  }
+  btn.disabled = true;
+  status.textContent = 'Subiendo foto...';
+  try {
+    const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 60) || 'foto.jpg';
+    const owner = (tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) || 'user';
+    const filename = `user-${owner}-${Date.now()}-${safe}`;
+    const res = await fetch(`${SUPABASE_URL}/storage/v1/object/avatars/${filename}`, {
+      method: 'POST',
+      headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}`, 'Content-Type': file.type || 'image/jpeg' },
+      body: file,
+    });
+    if (!res.ok) throw new Error('upload ' + res.status);
+    const url = `${SUPABASE_URL}/storage/v1/object/public/avatars/${filename}`;
+    $('fPhotos').value = [...current, url].join('\n');
+    status.textContent = 'Foto subida. Toca "Guardar perfil" para aplicar.';
+  } catch (e) {
+    status.textContent = 'No se pudo subir la foto. Inténtalo otra vez.';
+  } finally {
+    btn.disabled = false;
+    $('fPhotoFile').value = '';
+  }
+}
+
 // ---------- Feed ----------
 function avatarHtml(p, cls) {
   const photo = (p.photos && p.photos[0]) || null;
@@ -128,11 +174,27 @@ function avatarHtml(p, cls) {
   }
   return `<div class="photo-initial">${initial}</div>`;
 }
+function updateFeedCounter() {
+  const el = $('feedCounter');
+  if (feedRemaining === null || feedRemaining === undefined) {
+    el.classList.add('hidden');
+    return;
+  }
+  el.textContent = `Perfiles de hoy: ${FEED_LIMIT - feedRemaining}/${FEED_LIMIT} · quedan ${feedRemaining}`;
+  el.classList.remove('hidden');
+}
 function renderTopCard() {
   const stage = $('cardStage');
   current = feed[0] || null;
+  updateFeedCounter();
   if (!current) {
-    stage.innerHTML = '<div class="card glass empty-card">No hay más perfiles por ahora ✨<br>Vuelve más tarde.</div>';
+    if (feedRemaining === 0) {
+      const when = feedResetAt
+        ? new Date(feedResetAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+      stage.innerHTML = `<div class="card glass empty-card">Ya viste tus ${FEED_LIMIT}/${FEED_LIMIT} perfiles ✨<br>${when ? `Vuelven más a las ${when}.` : 'Vuelve más tarde.'}</div>`;
+    } else {
+      stage.innerHTML = '<div class="card glass empty-card">No hay más perfiles por ahora ✨<br>Vuelve más tarde.</div>';
+    }
     return;
   }
   const p = current;
@@ -166,6 +228,9 @@ async function loadFeed() {
   try {
     const data = await api('/feed');
     feed = data.feed || [];
+    feedRemaining = data.limit_reached ? 0
+      : (data.remaining !== undefined && data.remaining !== null ? data.remaining : null);
+    feedResetAt = data.reset_at || null;
     if (data.profile_incomplete) {
       notice.innerHTML = 'Completa tu perfil (edad, género y qué buscas) para ver perfiles. <br><button class="btn-primary" type="button" onclick="document.getElementById(\'navProfile\').click()">Completar perfil</button>';
       notice.classList.remove('hidden');
@@ -193,6 +258,9 @@ async function swipe(direction) {
       body: JSON.stringify({ target_telegram_id: target.telegram_id, direction }),
     });
     feed.shift();
+    if (data.remaining !== undefined && data.remaining !== null) feedRemaining = data.remaining;
+    else if (feedRemaining !== null) feedRemaining = Math.max(0, feedRemaining - 1);
+    if (data.reset_at) feedResetAt = data.reset_at;
     renderTopCard();
     if (data.matched && data.match) {
       $('matchText').textContent = `Tú y ${target.name} se gustaron · SYNC ${data.match.sync_percent}%`;
@@ -422,6 +490,8 @@ async function init() {
   $('btnChatBlock').addEventListener('click', doBlockFromChat);
   $('btnSend').addEventListener('click', sendMessage);
   $('chatInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendMessage(); });
+  $('btnUploadPhoto').addEventListener('click', () => $('fPhotoFile').click());
+  $('fPhotoFile').addEventListener('change', (e) => uploadProfilePhoto(e.target.files[0]));
   $('profileForm').addEventListener('submit', saveProfile);
   $('btnDeleteAccount').addEventListener('click', deleteAccount);
   $('btnMatchChat').addEventListener('click', () => {

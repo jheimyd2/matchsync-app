@@ -20,6 +20,7 @@
       <!-- DESCUBRIR -->
       <section id="view-discover" class="view active">
         <div id="notice" class="notice hidden"></div>
+        <div id="feedCounter" class="muted hidden"></div>
         <div id="cardStage" class="card-stage">
           <div class="card glass empty-card">Cargando perfiles...</div>
         </div>
@@ -96,6 +97,9 @@
           <label class="field">Fotos (una URL por línea, máx. 6)
             <textarea id="fPhotos" rows="3" placeholder="https://..."></textarea>
           </label>
+          <button id="btnUploadPhoto" class="btn-ghost block" type="button">Subir foto</button>
+          <input id="fPhotoFile" type="file" accept="image/*" class="hidden">
+          <p id="photoStatus" class="muted"></p>
           <label class="field">Idioma
             <select id="fLang">
               <option value="es">Español</option>
