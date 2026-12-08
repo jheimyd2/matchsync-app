@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MatchSync — Sembrar perfiles</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="orbs" aria-hidden="true"><span class="orb orb-rose"></span><span class="orb orb-cyan"></span></div>
+  <div class="shell">
+    <header class="topbar">
+      <h1 class="brand">MatchSync</h1>
+      <span class="pill">SEED</span>
+    </header>
+    <main>
+      <h2 class="view-title">Sembrar perfiles de prueba</h2>
+      <p class="muted">Crea perfiles demo (<code>is_seed = true</code>) con <code>POST /api/seed</code>.
+      La clave es el campo <code>seed_key</code> del body y debe coincidir con la variable
+      <code>SEED_KEY</code> en Netlify. Sin la clave correcta el endpoint responde 403.</p>
+
+      <div class="form">
+        <label class="field">Clave (seed_key)
+          <input id="seedKey" type="password" placeholder="Pega aquí la SEED_KEY" autocomplete="off">
+        </label>
+      </div>
+
+      <h3 class="view-title" style="margin-top:20px">1. Perfiles (JSON de Gemini)</h3>
+      <p class="muted">Pega el JSON (un arreglo de perfiles) y pulsa "Cargar JSON". O usa los 10 demo.</p>
+      <div class="form">
+        <label class="field">JSON de perfiles
+          <textarea id="jsonInput" rows="6" placeholder='[{"name":"Elara","age":26,"gender":"woman","preference":"man","bio":"...","interests":["café","cine"]}]'></textarea>
+        </label>
+        <button id="btnLoadJson" class="btn-primary block" type="button">Cargar JSON</button>
+        <button id="btnDemo" class="btn-ghost block" type="button">Usar los 10 demo</button>
+        <button id="btnClearList" class="btn-ghost block" type="button">Limpiar lista</button>
+      </div>
+
+      <h3 class="view-title" style="margin-top:20px">Perfiles en la lista (<span id="count">0</span>)</h3>
+      <div id="seedList" class="matches-list"></div>
+
+      <h3 class="view-title" style="margin-top:20px">2. Fotos (arrastrar)</h3>
+      <p class="muted">Arrastra las fotos: <b>primero las de mujeres, luego las de hombres</b>.
+      Se suben al bucket <code>avatars</code> de Supabase y se asignan en ese orden a los
+      perfiles sin foto (mujeres primero, luego hombres).</p>
+      <div id="dropZone" class="drop-zone">Suelta las fotos aquí (o haz clic para elegirlas)
+        <input id="fileInput" type="file" accept="image/*" multiple hidden>
+      </div>
+      <div id="photoList" class="photo-list"></div>
+
+      <h3 class="view-title" style="margin-top:20px">3. Subir</h3>
+      <p class="muted">Se suben las fotos al bucket y luego se crean los perfiles con <code>POST /api/seed</code>.</p>
+      <button id="btnSeed" class="btn-primary block" type="button">Subir fotos y sembrar</button>
+      <div id="seedResult" class="notice hidden" style="margin-top:16px"></div>
+    </main>
+  </div>
+  <div id="toast" class="toast"></div>
+
+  <script>
+    // Misma base de API que app.js. ?api= permite cambiarla.
+    const API_BASE = (new URLSearchParams(location.search).get('api') || 'https://matchsync-sd4g.netlify.app/api').replace(/\/$/, '');
+    const SUPABASE_URL = 'https://grpkajqzhiohaewhqgyh.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdycGthanF6aGlvaGFld2hxZ3loIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY0OTk2MTAsImV4cCI6MjExMjA3NTYxMH0.kYc-1GVipdKkp7yRH5J6xuxa9Fopo5Nb-aGHmf0JdBw';
+
+    const DEMO = [
+      { name: 'Elara', age: 26, gender: 'woman', preference: 'man', bio: 'Amo el café, los atardeceres y las conversaciones largas.', interests: ['café', 'cine', 'viajes'], lang: 'es' },
+      { name: 'Mateo', age: 29, gender: 'man', preference: 'woman', bio: 'Músico y cocinero aficionado. Busco a alguien para bailar y reír.', interests: ['música', 'baile', 'cocina'], lang: 'es' },
+      { name: 'Sofía', age: 24, gender: 'woman', preference: 'both', bio: 'Fotógrafa. Siempre con la cámara lista.', interests: ['fotografía', 'viajes', 'arte'], lang: 'es' },
+      { name: 'Diego', age: 31, gender: 'man', preference: 'woman', bio: 'Corredor de mañanas y lector de noches.', interests: ['deporte', 'libros', 'cine'], lang: 'es' },
+      { name: 'Valentina', age: 27, gender: 'woman', preference: 'man', bio: 'Bailarina. La vida es mejor con música.', interests: ['baile', 'música', 'viajes'], lang: 'es' },
+      { name: 'Lucas', age: 28, gender: 'man', preference: 'man', bio: 'Diseñador gráfico. Café, cine y buenas charlas.', interests: ['arte', 'cine', 'viajes'], lang: 'es' },
+      { name: 'Camila', age: 25, gender: 'woman', preference: 'woman', bio: 'Chef de pastelería. Mi amor se demuestra con postres.', interests: ['cocina', 'música', 'arte'], lang: 'es' },
+      { name: 'Andrés', age: 33, gender: 'man', preference: 'both', bio: 'Viajero sin prisa. Colecciono amaneceres.', interests: ['viajes', 'fotografía', 'deporte'], lang: 'es' },
+      { name: 'Isabella', age: 23, gender: 'woman', preference: 'man', bio: 'Estudiante de medicina. Bailo cuando nadie mira.', interests: ['libros', 'música', 'baile'], lang: 'es' },
+      { name: 'Gabriel', age: 30, gender: 'man', preference: 'woman', bio: 'Ingeniero de día, cinéfilo de noche.', interests: ['tecnología', 'deporte', 'cine'], lang: 'es' },
+    ];
+
+    let list = [];
+    let photos = []; // File[], en el orden arrastrado: mujeres primero, luego hombres
+    let toastTimer = null;
+    function $(id) { return document.getElementById(id); }
+    function esc(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+    function toast(msg) {
+      const el = $('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+    }
+
+    function renderList() {
+      $('count').textContent = list.length;
+      $('seedList').innerHTML = list.map((p, i) => `
+        <div class="match-item" style="cursor:default">
+          <span class="avatar-sm">${esc((p.name || '?').charAt(0).toUpperCase())}</span>
+          <span><span class="match-name">${esc(p.name)}${p.age ? ', ' + p.age : ''}</span><br>
+          <span class="match-sub">${esc(p.gender || '')} busca ${esc(p.preference || '')} · ${(p.interests || []).join(', ')}</span></span>
+          <button type="button" class="btn-ghost" style="margin-left:auto" data-i="${i}">✕</button>
+        </div>`).join('') || '<p class="muted">Lista vacía. Carga el JSON o usa los 10 demo.</p>';
+      $('seedList').querySelectorAll('button[data-i]').forEach((b) => {
+        b.addEventListener('click', () => { list.splice(Number(b.dataset.i), 1); renderList(); });
+      });
+    }
+    function renderPhotos() {
+      $('photoList').innerHTML = photos.map((f, i) => `
+        <div class="match-item" style="cursor:default">
+          <span class="avatar-sm">📷</span>
+          <span><span class="match-name">${esc(f.name)}</span><br>
+          <span class="match-sub">${(f.size / 1024).toFixed(0)} KB · foto ${i + 1}</span></span>
+          <button type="button" class="btn-ghost" style="margin-left:auto" data-i="${i}">✕</button>
+        </div>`).join('');
+      $('photoList').querySelectorAll('button[data-i]').forEach((b) => {
+        b.addEventListener('click', () => { photos.splice(Number(b.dataset.i), 1); renderPhotos(); });
+      });
+    }
+    function addPhotos(fileList) {
+      const imgs = [...fileList].filter((f) => f.type.startsWith('image/'));
+      if (!imgs.length) { toast('No hay imágenes en lo que soltaste'); return; }
+      photos.push(...imgs);
+      renderPhotos();
+      toast(imgs.length + ' foto(s) agregadas');
+    }
+
+    // Orden de asignación: perfiles sin foto, mujeres primero (en orden de lista), luego hombres.
+    function assignOrder() {
+      const women = list.filter((p) => p.gender === 'woman' && !(p.photos && p.photos.length));
+      const men = list.filter((p) => p.gender !== 'woman' && !(p.photos && p.photos.length));
+      return [...women, ...men];
+    }
+
+    async function uploadPhoto(file, idx) {
+      const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 60) || 'foto.jpg';
+      const filename = `seed-${Date.now()}-${idx}-${safe}`;
+      const res = await fetch(`${SUPABASE_URL}/storage/v1/object/avatars/${filename}`, {
+        method: 'POST',
+        headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}`, 'Content-Type': file.type || 'image/jpeg' },
+        body: file,
+      });
+      if (!res.ok) {
+        const t = await res.text().catch(() => '');
+        throw new Error('No se pudo subir ' + file.name + ' (' + res.status + ') ' + t.slice(0, 120));
+      }
+      return `${SUPABASE_URL}/storage/v1/object/public/avatars/${filename}`;
+    }
+
+    async function seed() {
+      const key = $('seedKey').value.trim();
+      const result = $('seedResult');
+      result.classList.add('hidden');
+      if (!key) { toast('Escribe la clave (seed_key)'); return; }
+      if (!list.length) { toast('La lista está vacía'); return; }
+      $('btnSeed').disabled = true;
+      try {
+        // 1) Subir fotos y asignarlas (mujeres primero, luego hombres).
+        const targets = assignOrder();
+        for (let i = 0; i < Math.min(photos.length, targets.length); i++) {
+          const url = await uploadPhoto(photos[i], i);
+          targets[i].photos = [url];
+        }
+        if (photos.length > targets.length) {
+          toast('Sobran ' + (photos.length - targets.length) + ' foto(s) sin perfil');
+        }
+        // 2) Crear los perfiles.
+        const res = await fetch(`${API_BASE}/seed`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ seed_key: key, profiles: list }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || ('Error ' + res.status));
+        result.textContent = `Listo: ${data.created} perfiles creados.`;
+        result.classList.remove('hidden');
+        toast('Perfiles sembrados');
+      } catch (e) {
+        result.textContent = 'Error: ' + (e.message || 'no se pudo sembrar');
+        result.classList.remove('hidden');
+      } finally {
+        $('btnSeed').disabled = false;
+      }
+    }
+
+    $('btnLoadJson').addEventListener('click', () => {
+      try {
+        const parsed = JSON.parse($('jsonInput').value);
+        if (!Array.isArray(parsed) || !parsed.length) throw new Error('El JSON debe ser un arreglo con al menos 1 perfil');
+        list = parsed.map((p) => ({
+          name: p.name, age: p.age ?? null, gender: p.gender || null,
+          preference: p.preference || null, bio: p.bio || '',
+          interests: Array.isArray(p.interests) ? p.interests : [],
+          intimate_fantasy: p.intimate_fantasy || null,
+          photos: Array.isArray(p.photos) ? p.photos : [],
+          lang: p.lang || 'es',
+        }));
+        renderList();
+        toast(list.length + ' perfiles cargados del JSON');
+      } catch (e) {
+        toast('JSON inválido: ' + e.message);
+      }
+    });
+    $('btnDemo').addEventListener('click', () => { list = DEMO.map((p) => ({ ...p, photos: [] })); renderList(); toast('10 demo cargados'); });
+    $('btnClearList').addEventListener('click', () => { list = []; renderList(); });
+    $('btnSeed').addEventListener('click', seed);
+
+    const dz = $('dropZone');
+    dz.addEventListener('click', () => $('fileInput').click());
+    $('fileInput').addEventListener('change', (e) => { addPhotos(e.target.files); e.target.value = ''; });
+    ['dragover', 'dragenter'].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add('drag'); }));
+    ['dragleave', 'drop'].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove('drag'); }));
+    dz.addEventListener('drop', (e) => addPhotos(e.dataTransfer.files));
+
+    renderList();
+    renderPhotos();
+  </script>
+</body>
+</html>

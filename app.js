@@ -1,0 +1,367 @@
+// MatchSync v2 — front-end (GitHub Pages). Habla con la API de Netlify.
+// La API vive en Netlify aunque esta página se sirva desde GitHub Pages.
+// ?api= permite cambiar la base (útil para pruebas).
+const API_BASE = (new URLSearchParams(location.search).get('api') || 'https://matchsync-sd4g.netlify.app/api').replace(/\/$/, '');
+
+let tg = null;
+let me = null;
+let feed = [];
+let current = null;
+let currentMatch = null;
+let chatTimer = null;
+let toastTimer = null;
+
+function $(id) { return document.getElementById(id); }
+function esc(s) {
+  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function toast(msg) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+}
+function authHeaders() {
+  return {
+    'content-type': 'application/json',
+    ...(tg && tg.initData ? { 'x-telegram-init-data': tg.initData } : {}),
+  };
+}
+async function api(path, options) {
+  const res = await fetch(`${API_BASE}${path}`, { ...(options || {}), headers: authHeaders() });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || ('Error ' + res.status));
+  return data;
+}
+function hasTelegramAuth() { return !!(tg && tg.initData); }
+
+// ---------- Vistas ----------
+function showView(name) {
+  document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
+  $('view-' + name).classList.add('active');
+  document.querySelectorAll('.nav-btn').forEach((b) => b.classList.remove('active'));
+  const navMap = { discover: 'navDiscover', matches: 'navMatches', profile: 'navProfile', chat: 'navMatches' };
+  const navBtn = $(navMap[name]);
+  if (navBtn) navBtn.classList.add('active');
+  if (name !== 'chat') stopChatPolling();
+  window.scrollTo(0, 0);
+}
+
+// ---------- Perfil ----------
+async function loadProfile() {
+  try {
+    const data = await api('/profile');
+    me = data.profile;
+    fillProfileForm(me);
+    updateSyncPill();
+    return me;
+  } catch (e) {
+    me = null;
+    return null;
+  }
+}
+function fillProfileForm(p) {
+  if (!p) return;
+  $('fName').value = p.name || '';
+  $('fAge').value = p.age ?? '';
+  $('fGender').value = p.gender || '';
+  $('fPreference').value = p.preference || '';
+  $('fBio').value = p.bio || '';
+  $('fInterests').value = (p.interests || []).join(', ');
+  $('fFantasy').value = p.intimate_fantasy || '';
+  $('fPhotos').value = (p.photos || []).join('\n');
+  $('fLang').value = p.lang || 'es';
+  $('fPaused').checked = !!p.is_paused;
+}
+function updateSyncPill() {
+  $('syncPill').textContent = me ? `♥ SYNC · ${esc(me.name || '')}` : '♥ SYNC';
+}
+async function saveProfile(ev) {
+  ev.preventDefault();
+  const payload = {
+    name: $('fName').value.trim(),
+    age: $('fAge').value ? Number($('fAge').value) : null,
+    gender: $('fGender').value || null,
+    preference: $('fPreference').value || null,
+    bio: $('fBio').value.trim(),
+    interests: $('fInterests').value.split(',').map((s) => s.trim()).filter(Boolean),
+    intimate_fantasy: $('fFantasy').value.trim() || null,
+    photos: $('fPhotos').value.split('\n').map((s) => s.trim()).filter(Boolean),
+    lang: $('fLang').value,
+    is_paused: $('fPaused').checked,
+  };
+  try {
+    const data = await api('/profile', { method: 'POST', body: JSON.stringify(payload) });
+    me = data.profile;
+    updateSyncPill();
+    toast('Perfil guardado');
+  } catch (e) {
+    toast(e.message || 'No se pudo guardar');
+  }
+}
+async function deleteAccount() {
+  if (!confirm('¿Eliminar tu cuenta y todos tus datos? No se puede deshacer.')) return;
+  try {
+    await api('/profile', { method: 'DELETE' });
+    toast('Cuenta eliminada');
+    me = null;
+    feed = [];
+    renderTopCard();
+  } catch (e) {
+    toast(e.message || 'No se pudo eliminar');
+  }
+}
+
+// ---------- Feed ----------
+function avatarHtml(p, cls) {
+  const photo = (p.photos && p.photos[0]) || null;
+  const initial = esc((p.name || '?').trim().charAt(0).toUpperCase());
+  if (photo) {
+    return `<img src="${esc(photo)}" alt="${esc(p.name || '')}" onerror="this.outerHTML='<div class=&quot;photo-initial&quot;>${initial}</div>'">`;
+  }
+  return `<div class="photo-initial">${initial}</div>`;
+}
+function renderTopCard() {
+  const stage = $('cardStage');
+  current = feed[0] || null;
+  if (!current) {
+    stage.innerHTML = '<div class="card glass empty-card">No hay más perfiles por ahora ✨<br>Vuelve más tarde.</div>';
+    return;
+  }
+  const p = current;
+  const online = p.is_online ? '<span class="online-badge">● En línea</span>' : '';
+  const dist = (p.distance_miles !== undefined && p.distance_miles !== null) ? ` · a ${p.distance_miles} mi` : '';
+  const fantasy = p.intimate_fantasy ? `<p class="card-fantasy">✦ ${esc(p.intimate_fantasy)}</p>` : '';
+  const tags = (p.interests || []).slice(0, 6).map((t) => `<span class="tag">${esc(t)}</span>`).join('');
+  stage.innerHTML = `
+    <div class="card">
+      <div class="photo-box">
+        ${avatarHtml(p)}
+        <div class="photo-top">
+          <span class="sync-badge">SYNC ${p.sync_percent ?? ''}%</span>
+          ${online}
+        </div>
+      </div>
+      <div class="card-body">
+        <h2 class="card-name">${esc(p.name)} <span class="age">${p.age ?? ''}</span></h2>
+        <p class="card-meta">${esc(p.gender || '')}${dist}</p>
+        ${p.bio ? `<p class="card-bio">${esc(p.bio)}</p>` : ''}
+        ${fantasy}
+        <div class="tags">${tags}</div>
+      </div>
+    </div>`;
+}
+async function loadFeed() {
+  const stage = $('cardStage');
+  const notice = $('notice');
+  notice.classList.add('hidden');
+  stage.innerHTML = '<div class="card glass empty-card">Cargando perfiles...</div>';
+  try {
+    const data = await api('/feed');
+    feed = data.feed || [];
+    if (data.profile_incomplete) {
+      notice.innerHTML = 'Completa tu perfil (edad, género y qué buscas) para ver perfiles. <br><button class="btn-primary" type="button" onclick="document.getElementById(\'navProfile\').click()">Completar perfil</button>';
+      notice.classList.remove('hidden');
+    }
+    if (data.limit_reached) {
+      const when = data.reset_at ? new Date(data.reset_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+      notice.textContent = `Llegaste al límite de 12 perfiles por 12 horas. Vuelve a las ${when}.`;
+      notice.classList.remove('hidden');
+    }
+    renderTopCard();
+  } catch (e) {
+    feed = [];
+    stage.innerHTML = `<div class="card glass empty-card">${esc(e.message || 'No se pudo cargar el feed')}</div>`;
+  }
+}
+async function swipe(direction) {
+  if (!current) { toast('No hay perfil ahora'); return; }
+  const target = current;
+  try {
+    const data = await api('/swipe', {
+      method: 'POST',
+      body: JSON.stringify({ target_telegram_id: target.telegram_id, direction }),
+    });
+    feed.shift();
+    renderTopCard();
+    if (data.matched && data.match) {
+      $('matchText').textContent = `Tú y ${target.name} se gustaron · SYNC ${data.match.sync_percent}%`;
+      currentMatch = { id: data.match.id, sync_percent: data.match.sync_percent, user: target };
+      $('matchOverlay').classList.remove('hidden');
+    }
+  } catch (e) {
+    toast(e.message || 'No se pudo registrar');
+  }
+}
+
+// ---------- Matches ----------
+async function loadMatches() {
+  const list = $('matchesList');
+  list.innerHTML = '<p class="muted">Cargando matches...</p>';
+  try {
+    const data = await api('/matches');
+    matches = data.matches || [];
+    if (!matches.length) {
+      list.innerHTML = '<p class="muted">Aún no tienes matches. Sigue descubriendo 💘</p>';
+      return;
+    }
+    list.innerHTML = matches.map((m) => {
+      const u = m.user;
+      const photo = (u.photos && u.photos[0]) || null;
+      const initial = esc((u.name || '?').trim().charAt(0).toUpperCase());
+      const av = photo
+        ? `<span class="avatar-sm"><img src="${esc(photo)}" alt="" onerror="this.outerHTML='${initial}'"></span>`
+        : `<span class="avatar-sm">${initial}</span>`;
+      return `<button class="match-item" type="button" data-match-id="${esc(m.id)}">
+        ${av}
+        <span><span class="match-name">${esc(u.name)}${u.age ? ', ' + u.age : ''}</span><br>
+        <span class="match-sub">SYNC ${m.sync_percent}% · toca para chatear</span></span>
+      </button>`;
+    }).join('');
+    list.querySelectorAll('.match-item').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const m = matches.find((x) => x.id === btn.dataset.matchId);
+        if (m) openChat(m);
+      });
+    });
+  } catch (e) {
+    list.innerHTML = `<p class="muted">${esc(e.message || 'No se pudieron cargar los matches.')}</p>`;
+  }
+}
+
+// ---------- Chat ----------
+function stopChatPolling() {
+  if (chatTimer) { clearInterval(chatTimer); chatTimer = null; }
+}
+function renderMessages(msgs) {
+  const list = $('messagesList');
+  if (!msgs.length) {
+    list.innerHTML = '<p class="muted">Sin mensajes aún. ¡Saluda! 👋</p>';
+    return;
+  }
+  list.innerHTML = msgs.map((m) => {
+    const time = new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return `<div class="msg ${m.mine ? 'mine' : 'theirs'}">${esc(m.body)}<span class="msg-time">${time}</span></div>`;
+  }).join('');
+  list.scrollTop = list.scrollHeight;
+}
+async function loadMessages() {
+  if (!currentMatch) return;
+  try {
+    const data = await api(`/messages?match_id=${encodeURIComponent(currentMatch.id)}`);
+    renderMessages(data.messages || []);
+  } catch (e) {
+    // El chat solo funciona con match activo; si falla, se muestra el error una vez.
+    $('messagesList').innerHTML = `<p class="muted">${esc(e.message || 'No se pudieron cargar los mensajes.')}</p>`;
+  }
+}
+function openChat(m) {
+  currentMatch = m;
+  $('chatName').textContent = m.user.name || 'Chat';
+  $('chatSync').textContent = `SYNC ${m.sync_percent}%`;
+  const photo = (m.user.photos && m.user.photos[0]) || null;
+  const initial = (m.user.name || '?').trim().charAt(0).toUpperCase();
+  $('chatAvatar').innerHTML = photo
+    ? `<img src="${esc(photo)}" alt="" onerror="this.textContent='${esc(initial)}'">`
+    : esc(initial);
+  $('chatInput').value = '';
+  showView('chat');
+  loadMessages();
+  stopChatPolling();
+  chatTimer = setInterval(loadMessages, 4000);
+}
+async function sendMessage() {
+  const input = $('chatInput');
+  const text = input.value.trim();
+  if (!text || !currentMatch) return;
+  try {
+    await api('/messages', {
+      method: 'POST',
+      body: JSON.stringify({ match_id: currentMatch.id, body: text }),
+    });
+    input.value = '';
+    loadMessages();
+  } catch (e) {
+    toast(e.message || 'No se pudo enviar');
+  }
+}
+
+// ---------- Reportar / bloquear ----------
+function openReportSheet() {
+  if (!current) { toast('No hay perfil ahora'); return; }
+  $('reportTarget').textContent = `Sobre ${current.name} (${current.age ?? ''})`;
+  $('reportSheet').classList.remove('hidden');
+}
+function closeReportSheet() { $('reportSheet').classList.add('hidden'); }
+async function doReport() {
+  if (!current) return;
+  try {
+    await api('/report', {
+      method: 'POST',
+      body: JSON.stringify({ target_telegram_id: current.telegram_id, reason: $('reportReason').value }),
+    });
+    toast('Reporte enviado');
+    closeReportSheet();
+    feed.shift();
+    renderTopCard();
+  } catch (e) {
+    toast(e.message || 'No se pudo reportar');
+  }
+}
+async function doBlock() {
+  if (!current) return;
+  try {
+    await api('/block', { method: 'POST', body: JSON.stringify({ target_telegram_id: current.telegram_id }) });
+    toast('Usuario bloqueado');
+    closeReportSheet();
+    feed.shift();
+    renderTopCard();
+  } catch (e) {
+    toast(e.message || 'No se pudo bloquear');
+  }
+}
+
+// ---------- Inicio ----------
+function initTelegram() {
+  if (window.Telegram && window.Telegram.WebApp) {
+    tg = window.Telegram.WebApp;
+    try { tg.ready(); tg.expand(); } catch (e) { /* no bloquea la app */ }
+  }
+}
+async function init() {
+  initTelegram();
+  $('navDiscover').addEventListener('click', () => { showView('discover'); loadFeed(); });
+  $('navMatches').addEventListener('click', () => { showView('matches'); loadMatches(); });
+  $('navProfile').addEventListener('click', () => { showView('profile'); });
+  $('btnPass').addEventListener('click', () => swipe('pass'));
+  $('btnSuper').addEventListener('click', () => swipe('super'));
+  $('btnLike').addEventListener('click', () => swipe('like'));
+  $('btnReport').addEventListener('click', openReportSheet);
+  $('btnReportCancel').addEventListener('click', closeReportSheet);
+  $('btnDoReport').addEventListener('click', doReport);
+  $('btnDoBlock').addEventListener('click', doBlock);
+  $('btnChatBack').addEventListener('click', () => { showView('matches'); loadMatches(); });
+  $('btnSend').addEventListener('click', sendMessage);
+  $('chatInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendMessage(); });
+  $('profileForm').addEventListener('submit', saveProfile);
+  $('btnDeleteAccount').addEventListener('click', deleteAccount);
+  $('btnMatchChat').addEventListener('click', () => {
+    $('matchOverlay').classList.add('hidden');
+    if (currentMatch) openChat(currentMatch);
+  });
+  $('btnMatchKeep').addEventListener('click', () => $('matchOverlay').classList.add('hidden'));
+
+  // Sin Telegram no hay autenticación: se muestra igual la app con el aviso.
+  if (!hasTelegramAuth()) {
+    const notice = $('notice');
+    notice.textContent = 'Abre la app desde Telegram (@MatchSyncbot → Abrir MatchSync) para ver perfiles.';
+    notice.classList.remove('hidden');
+    $('cardStage').innerHTML = '<div class="card glass empty-card">Fuera de Telegram no hay perfiles.<br>Ábrela desde el bot 💘</div>';
+    return;
+  }
+  await loadProfile();
+  showView('discover');
+  loadFeed();
+}
+document.addEventListener('DOMContentLoaded', init);
