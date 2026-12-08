@@ -57,7 +57,7 @@
         </span>
       </div>
       <div class="flex items-center gap-2">
-        <span id="swipeCounterBadge" class="text-[11px] text-zinc-400 font-medium">0/20</span>
+        <span id="swipeCounterBadge" class="text-[11px] text-zinc-400 font-medium">0/12</span>
         <button
           id="resetDemoDataBtn"
           type="button"
@@ -167,7 +167,7 @@
         passBtn: '❌ Pass',
         likeBtn: '❤️ Like',
         reportBlockBtn: '🚨 Report / Block',
-        limitNotice: '⏳ Next 20 profiles unlock in 12 Hours',
+        limitNotice: '⏳ Next 12 profiles unlock in 12 Hours',
         limitSubtitle: 'You have reached your current session quota. Reset or reload batch to continue previewing.',
         emptyTitle: '✨ No more profiles right now',
         emptySubtitle: 'You have seen all profiles in this batch. Reload to browse again.',
@@ -195,7 +195,7 @@
         likeStamp: 'LIKE',
         passStamp: 'PASS',
         onlineNow: 'Online now',
-        seedBadge: 'Seed Match'
+        
       },
       es: {
         langBtn: 'English',
@@ -249,7 +249,7 @@
         passBtn: '❌ Pasar',
         likeBtn: '❤️ Me gusta',
         reportBlockBtn: '🚨 Reportar / Bloquear',
-        limitNotice: '⏳ Los próximos 20 perfiles se desbloquean en 12 horas',
+        limitNotice: '⏳ Los próximos 12 perfiles se desbloquean en 12 horas',
         limitSubtitle: 'Has alcanzado el límite de tu sesión actual. Recarga el lote para seguir probando.',
         emptyTitle: '✨ No hay más perfiles por ahora',
         emptySubtitle: 'Ya viste todos los perfiles de este lote. Recarga para explorar de nuevo.',
@@ -277,7 +277,7 @@
         likeStamp: 'ME GUSTA',
         passStamp: 'PASAR',
         onlineNow: 'En línea ahora',
-        seedBadge: 'Match directo'
+        
       }
     };
 
@@ -288,13 +288,13 @@
       return val !== undefined ? val : key;
     }
 
-    const MILE_1_4 = '1.4', MILE_0_2 = '0.2', MILE_1_8 = '1.8', MILE_0_5 = '0.5', MILE_1_1 = '1.1';
-    const MILE_2_0 = '2.0', MILE_0_3 = '0.3', MILE_0_9 = '0.9', MILE_1_6 = '1.6', MILE_0_7 = '0.7';
+    const MILE_1_4 = '1.4', MILE_1_8 = '1.8', MILE_0_5 = '0.5', MILE_1_1 = '1.1';
+    const MILE_2_0 = '2.0', MILE_0_9 = '0.9', MILE_1_6 = '1.6', MILE_0_7 = '0.7';
     const MILE_1_3 = '1.3', MILE_0_4 = '0.4', MILE_1_7 = '1.7', MILE_0_8 = '0.8', MILE_1_2 = '1.2';
     const MILE_0_6 = '0.6', MILE_1_9 = '1.9', MILE_1_0 = '1.0', MILE_1_5 = '1.5';
 
     const ALLOWED_MILES = [
-      MILE_1_4, MILE_0_2, MILE_1_8, MILE_0_5, MILE_1_1, MILE_2_0, MILE_0_3,
+      MILE_1_4, MILE_1_8, MILE_0_5, MILE_1_1, MILE_2_0,
       MILE_0_9, MILE_1_6, MILE_0_7, MILE_1_3, MILE_0_4, MILE_1_7, MILE_0_8,
       MILE_1_2, MILE_0_6, MILE_1_9, MILE_1_0, MILE_1_5
     ];
@@ -416,7 +416,7 @@
       'Dancing', 'Tech', 'Pets', 'Nightlife', 'Photography', 'Foodie', 'Art', 'Outdoors'
     ];
 
-    const BATCH_LIMIT = 20;
+    const BATCH_LIMIT = 12;
     const MAX_PHOTOS = 6;
     const SESSION_WINDOW_HOURS = 12;
     const STORAGE_KEY = 'matchsync_live_preview_state_v1';
@@ -740,7 +740,7 @@
           <img src="${esc(p.photo)}" class="w-full h-[380px] object-cover" alt="${esc(p.name)}" />
           <div class="absolute inset-x-0 bottom-0 p-4 bg-gradient-to-t from-black/85 to-transparent">
             <h2 class="text-2xl font-extrabold">${esc(p.name)}, ${esc(p.age)} <span class="text-sm font-semibold text-zinc-300">· ${getAllowedDistance(p.miles)}</span></h2>
-            <p class="text-xs text-emerald-300 font-semibold">● ${t('onlineNow')}${p.isSeed ? ' · ' + t('seedBadge') : ''}</p>
+            <p class="text-xs text-emerald-300 font-semibold">● ${t('onlineNow')}</p>
             <p class="text-sm text-zinc-200 mt-1.5">${esc(p.bio)}</p>
             <div class="flex flex-wrap gap-1.5 mt-2.5">${(p.tags || []).map((tag) => `<span class="text-[11px] px-2.5 py-1 rounded-full bg-white/15 font-semibold">${esc(tag)}</span>`).join('')}</div>
           </div>
