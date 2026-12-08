@@ -17,7 +17,8 @@
       <h2 class="view-title">Sembrar perfiles de prueba</h2>
       <p class="muted">Crea perfiles demo (<code>is_seed = true</code>) con <code>POST /api/seed</code>.
       La clave es el campo <code>seed_key</code> del body y debe coincidir con la variable
-      <code>SEED_KEY</code> en Netlify. Sin la clave correcta el endpoint responde 403.</p>
+      <code>SEED_KEY</code> en Netlify. Sin la clave correcta el endpoint responde 403.
+      Dos bloques separados para no cruzar mujeres y hombres por error.</p>
 
       <div class="form">
         <label class="field">Clave (seed_key)
@@ -25,35 +26,49 @@
         </label>
       </div>
 
-      <h3 class="view-title" style="margin-top:20px">1. Perfiles (JSON de Gemini)</h3>
-      <p class="muted">Pega el JSON (un arreglo de perfiles) y pulsa "Cargar JSON". O usa los 10 demo.</p>
-      <div class="form">
-        <label class="field">JSON de perfiles
-          <textarea id="jsonInput" rows="6" placeholder='[{"name":"Elara","age":26,"gender":"woman","preference":"man","bio":"...","interests":["café","cine"]}]'></textarea>
-        </label>
-        <button id="btnLoadJson" class="btn-primary block" type="button">Cargar JSON</button>
-        <button id="btnDemo" class="btn-ghost block" type="button">Usar los 10 demo</button>
-        <button id="btnClearList" class="btn-ghost block" type="button">Limpiar lista</button>
-      </div>
+      <!-- BLOQUE MUJERES -->
+      <section class="seed-block seed-women">
+        <h3 class="seed-block-title">👩 Mujeres</h3>
+        <div class="form">
+          <label class="field">JSON de mujeres
+            <textarea id="jsonWomen" rows="5" placeholder='[{"name":"Elara","age":26,"gender":"woman","preference":"man","bio":"...","interests":["café","cine"]}]'></textarea>
+          </label>
+          <button id="btnLoadWomen" class="btn-primary block" type="button">Cargar JSON de mujeres</button>
+          <button id="btnClearWomen" class="btn-ghost block" type="button">Limpiar mujeres</button>
+        </div>
+        <h4 class="seed-sub">Perfiles (<span id="countWomen">0</span>)</h4>
+        <div id="listWomen" class="matches-list"></div>
+        <h4 class="seed-sub">Fotos de mujeres (arrastrar en bulk)</h4>
+        <div id="dropWomen" class="drop-zone">Suelta aquí las fotos de mujeres (o haz clic para elegirlas)
+          <input id="fileWomen" type="file" accept="image/*" multiple hidden>
+        </div>
+        <div id="photosWomen" class="photo-list"></div>
+      </section>
 
-      <h3 class="view-title" style="margin-top:20px">Perfiles en la lista (<span id="count">0</span>)</h3>
-      <div id="seedList" class="matches-list"></div>
+      <!-- BLOQUE HOMBRES -->
+      <section class="seed-block seed-men">
+        <h3 class="seed-block-title">👨 Hombres</h3>
+        <div class="form">
+          <label class="field">JSON de hombres
+            <textarea id="jsonMen" rows="5" placeholder='[{"name":"Mateo","age":29,"gender":"man","preference":"woman","bio":"...","interests":["música","baile"]}]'></textarea>
+          </label>
+          <button id="btnLoadMen" class="btn-primary block" type="button">Cargar JSON de hombres</button>
+          <button id="btnClearMen" class="btn-ghost block" type="button">Limpiar hombres</button>
+        </div>
+        <h4 class="seed-sub">Perfiles (<span id="countMen">0</span>)</h4>
+        <div id="listMen" class="matches-list"></div>
+        <h4 class="seed-sub">Fotos de hombres (arrastrar en bulk)</h4>
+        <div id="dropMen" class="drop-zone">Suelta aquí las fotos de hombres (o haz clic para elegirlas)
+          <input id="fileMen" type="file" accept="image/*" multiple hidden>
+        </div>
+        <div id="photosMen" class="photo-list"></div>
+      </section>
 
-      <h3 class="view-title" style="margin-top:20px">2. Fotos (arrastrar)</h3>
-      <p class="muted">Arrastra las fotos: <b>primero las de mujeres, luego las de hombres</b>.
-      Se suben al bucket <code>avatars</code> de Supabase y se asignan en ese orden a los
-      perfiles sin foto (mujeres primero, luego hombres).</p>
-      <div id="dropZone" class="drop-zone">Suelta las fotos aquí (o haz clic para elegirlas)
-        <input id="fileInput" type="file" accept="image/*" multiple hidden>
-      </div>
-      <div id="photoList" class="photo-list"></div>
-
-      <h3 class="view-title" style="margin-top:20px">3. Subir</h3>
-      <p class="muted">Se suben las fotos al bucket y luego se crean los perfiles con <code>POST /api/seed</code>.</p>
-      <button id="btnSeed" class="btn-primary block" type="button">Subir fotos y sembrar</button>
+      <button id="btnDemo" class="btn-ghost block" type="button">Usar los 10 demo (5 mujeres + 5 hombres)</button>
+      <button id="btnSeed" class="btn-primary block" type="button">Subir fotos y sembrar todo</button>
       <div id="seedResult" class="notice hidden" style="margin-top:16px"></div>
 
-      <h3 class="view-title" style="margin-top:24px">4. Borrar semillas</h3>
+      <h3 class="view-title" style="margin-top:24px">Borrar semillas</h3>
       <p class="muted">Borra SOLO los perfiles con <code>is_seed = true</code> y sus fotos del bucket
       <code>avatars</code>. Los usuarios reales no se tocan.</p>
       <button id="btnDeleteSeeds" class="btn-danger block" type="button">Borrar todos los perfiles semilla</button>
@@ -81,8 +96,7 @@
       { name: 'Gabriel', age: 30, gender: 'man', preference: 'woman', bio: 'Ingeniero de día, cinéfilo de noche.', interests: ['tecnología', 'deporte', 'cine'], lang: 'es' },
     ];
 
-    let list = [];
-    let photos = []; // File[], en el orden arrastrado: mujeres primero, luego hombres
+    let women = [], men = [], womenPhotos = [], menPhotos = [];
     let toastTimer = null;
     function $(id) { return document.getElementById(id); }
     function esc(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
@@ -91,52 +105,86 @@
       el.textContent = msg;
       el.classList.add('show');
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 3000);
     }
 
-    function renderList() {
-      $('count').textContent = list.length;
-      $('seedList').innerHTML = list.map((p, i) => `
+    function renderList(list, elId, countId) {
+      $(countId).textContent = list.length;
+      $(elId).innerHTML = list.map((p, i) => `
         <div class="match-item" style="cursor:default">
           <span class="avatar-sm">${esc((p.name || '?').charAt(0).toUpperCase())}</span>
           <span><span class="match-name">${esc(p.name)}${p.age ? ', ' + p.age : ''}</span><br>
-          <span class="match-sub">${esc(p.gender || '')} busca ${esc(p.preference || '')} · ${(p.interests || []).join(', ')}</span></span>
+          <span class="match-sub">${esc(p.gender)} busca ${esc(p.preference)} · ${(p.interests || []).join(', ')}</span></span>
           <button type="button" class="btn-ghost" style="margin-left:auto" data-i="${i}">✕</button>
-        </div>`).join('') || '<p class="muted">Lista vacía. Carga el JSON o usa los 10 demo.</p>';
-      $('seedList').querySelectorAll('button[data-i]').forEach((b) => {
-        b.addEventListener('click', () => { list.splice(Number(b.dataset.i), 1); renderList(); });
+        </div>`).join('') || '<p class="muted">Sin perfiles. Pega el JSON y pulsa cargar.</p>';
+      $(elId).querySelectorAll('button[data-i]').forEach((b) => {
+        b.addEventListener('click', () => { list.splice(Number(b.dataset.i), 1); renderAll(); });
       });
     }
-    function renderPhotos() {
-      $('photoList').innerHTML = photos.map((f, i) => `
+    function renderPhotos(photos, elId) {
+      $(elId).innerHTML = photos.map((f, i) => `
         <div class="match-item" style="cursor:default">
           <span class="avatar-sm">📷</span>
           <span><span class="match-name">${esc(f.name)}</span><br>
           <span class="match-sub">${(f.size / 1024).toFixed(0)} KB · foto ${i + 1}</span></span>
           <button type="button" class="btn-ghost" style="margin-left:auto" data-i="${i}">✕</button>
         </div>`).join('');
-      $('photoList').querySelectorAll('button[data-i]').forEach((b) => {
-        b.addEventListener('click', () => { photos.splice(Number(b.dataset.i), 1); renderPhotos(); });
+      $(elId).querySelectorAll('button[data-i]').forEach((b) => {
+        b.addEventListener('click', () => { photos.splice(Number(b.dataset.i), 1); renderAll(); });
       });
     }
-    function addPhotos(fileList) {
+    function renderAll() {
+      renderList(women, 'listWomen', 'countWomen');
+      renderList(men, 'listMen', 'countMen');
+      renderPhotos(womenPhotos, 'photosWomen');
+      renderPhotos(menPhotos, 'photosMen');
+    }
+
+    // Carga un JSON en un bloque. Rechaza perfiles del género contrario para no cruzarlos.
+    function loadJson(textareaId, gender, target) {
+      try {
+        const parsed = JSON.parse($(textareaId).value);
+        if (!Array.isArray(parsed) || !parsed.length) throw new Error('El JSON debe ser un arreglo con al menos 1 perfil');
+        const rejected = [];
+        const valid = [];
+        for (const p of parsed) {
+          if (p.gender && p.gender !== gender) { rejected.push(p.name || '?'); continue; }
+          valid.push({
+            name: p.name, age: p.age ?? null, gender,
+            preference: p.preference || null, bio: p.bio || '',
+            interests: Array.isArray(p.interests) ? p.interests : [],
+            intimate_fantasy: p.intimate_fantasy || null,
+            photos: Array.isArray(p.photos) ? p.photos : [],
+            lang: p.lang || 'es',
+          });
+        }
+        target.push(...valid);
+        renderAll();
+        toast(valid.length + ' perfiles cargados' + (rejected.length ? (' · rechazados por género contrario: ' + rejected.join(', ')) : ''));
+      } catch (e) {
+        toast('JSON inválido: ' + e.message);
+      }
+    }
+
+    function addPhotos(fileList, photos) {
       const imgs = [...fileList].filter((f) => f.type.startsWith('image/'));
       if (!imgs.length) { toast('No hay imágenes en lo que soltaste'); return; }
       photos.push(...imgs);
-      renderPhotos();
+      renderAll();
       toast(imgs.length + ' foto(s) agregadas');
     }
-
-    // Orden de asignación: perfiles sin foto, mujeres primero (en orden de lista), luego hombres.
-    function assignOrder() {
-      const women = list.filter((p) => p.gender === 'woman' && !(p.photos && p.photos.length));
-      const men = list.filter((p) => p.gender !== 'woman' && !(p.photos && p.photos.length));
-      return [...women, ...men];
+    function wireDrop(zoneId, inputId, photos) {
+      const dz = $(zoneId);
+      dz.addEventListener('click', () => $(inputId).click());
+      $(inputId).addEventListener('change', (e) => { addPhotos(e.target.files, photos); e.target.value = ''; });
+      ['dragover', 'dragenter'].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add('drag'); }));
+      ['dragleave', 'drop'].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove('drag'); }));
+      dz.addEventListener('drop', (e) => addPhotos(e.dataTransfer.files, photos));
     }
 
-    async function uploadPhoto(file, idx) {
+    async function uploadPhoto(file, idx, tag) {
       const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 60) || 'foto.jpg';
-      const filename = `seed-${Date.now()}-${idx}-${safe}`;
+      const filename = `seed-${tag}-${Date.now()}-${idx}-${safe}`;
       const res = await fetch(`${SUPABASE_URL}/storage/v1/object/avatars/${filename}`, {
         method: 'POST',
         headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}`, 'Content-Type': file.type || 'image/jpeg' },
@@ -148,33 +196,34 @@
       }
       return `${SUPABASE_URL}/storage/v1/object/public/avatars/${filename}`;
     }
+    // Asigna las fotos de un bloque solo a los perfiles de ese bloque (sin foto).
+    async function assignPhotos(profiles, photos, tag) {
+      const targets = profiles.filter((p) => !(p.photos && p.photos.length));
+      for (let i = 0; i < Math.min(photos.length, targets.length); i++) {
+        targets[i].photos = [await uploadPhoto(photos[i], i, tag)];
+      }
+      if (photos.length > targets.length) toast('Sobran ' + (photos.length - targets.length) + ' foto(s) sin perfil en ' + tag);
+    }
 
     async function seed() {
       const key = $('seedKey').value.trim();
       const result = $('seedResult');
       result.classList.add('hidden');
       if (!key) { toast('Escribe la clave (seed_key)'); return; }
-      if (!list.length) { toast('La lista está vacía'); return; }
+      const all = [...women, ...men];
+      if (!all.length) { toast('No hay perfiles en ningún bloque'); return; }
       $('btnSeed').disabled = true;
       try {
-        // 1) Subir fotos y asignarlas (mujeres primero, luego hombres).
-        const targets = assignOrder();
-        for (let i = 0; i < Math.min(photos.length, targets.length); i++) {
-          const url = await uploadPhoto(photos[i], i);
-          targets[i].photos = [url];
-        }
-        if (photos.length > targets.length) {
-          toast('Sobran ' + (photos.length - targets.length) + ' foto(s) sin perfil');
-        }
-        // 2) Crear los perfiles.
+        await assignPhotos(women, womenPhotos, 'mujeres');
+        await assignPhotos(men, menPhotos, 'hombres');
         const res = await fetch(`${API_BASE}/seed`, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ seed_key: key, profiles: list }),
+          body: JSON.stringify({ seed_key: key, profiles: all }),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || ('Error ' + res.status));
-        result.textContent = `Listo: ${data.created} perfiles creados.`;
+        result.textContent = `Listo: ${data.created} perfiles creados (${women.length} mujeres, ${men.length} hombres).`;
         result.classList.remove('hidden');
         toast('Perfiles sembrados');
       } catch (e) {
@@ -185,26 +234,16 @@
       }
     }
 
-    $('btnLoadJson').addEventListener('click', () => {
-      try {
-        const parsed = JSON.parse($('jsonInput').value);
-        if (!Array.isArray(parsed) || !parsed.length) throw new Error('El JSON debe ser un arreglo con al menos 1 perfil');
-        list = parsed.map((p) => ({
-          name: p.name, age: p.age ?? null, gender: p.gender || null,
-          preference: p.preference || null, bio: p.bio || '',
-          interests: Array.isArray(p.interests) ? p.interests : [],
-          intimate_fantasy: p.intimate_fantasy || null,
-          photos: Array.isArray(p.photos) ? p.photos : [],
-          lang: p.lang || 'es',
-        }));
-        renderList();
-        toast(list.length + ' perfiles cargados del JSON');
-      } catch (e) {
-        toast('JSON inválido: ' + e.message);
-      }
+    $('btnLoadWomen').addEventListener('click', () => loadJson('jsonWomen', 'woman', women));
+    $('btnLoadMen').addEventListener('click', () => loadJson('jsonMen', 'man', men));
+    $('btnClearWomen').addEventListener('click', () => { women = []; womenPhotos = []; renderAll(); });
+    $('btnClearMen').addEventListener('click', () => { men = []; menPhotos = []; renderAll(); });
+    $('btnDemo').addEventListener('click', () => {
+      women = DEMO.filter((p) => p.gender === 'woman').map((p) => ({ ...p, photos: [] }));
+      men = DEMO.filter((p) => p.gender === 'man').map((p) => ({ ...p, photos: [] }));
+      renderAll();
+      toast('10 demo cargados (5 mujeres + 5 hombres)');
     });
-    $('btnDemo').addEventListener('click', () => { list = DEMO.map((p) => ({ ...p, photos: [] })); renderList(); toast('10 demo cargados'); });
-    $('btnClearList').addEventListener('click', () => { list = []; renderList(); });
     $('btnSeed').addEventListener('click', seed);
     $('btnDeleteSeeds').addEventListener('click', async () => {
       const key = $('seedKey').value.trim();
@@ -232,15 +271,9 @@
       }
     });
 
-    const dz = $('dropZone');
-    dz.addEventListener('click', () => $('fileInput').click());
-    $('fileInput').addEventListener('change', (e) => { addPhotos(e.target.files); e.target.value = ''; });
-    ['dragover', 'dragenter'].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add('drag'); }));
-    ['dragleave', 'drop'].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove('drag'); }));
-    dz.addEventListener('drop', (e) => addPhotos(e.dataTransfer.files));
-
-    renderList();
-    renderPhotos();
+    wireDrop('dropWomen', 'fileWomen', womenPhotos);
+    wireDrop('dropMen', 'fileMen', menPhotos);
+    renderAll();
   </script>
 </body>
 </html>

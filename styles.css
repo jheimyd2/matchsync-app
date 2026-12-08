@@ -295,6 +295,17 @@ main { flex: 1; }
 .nav-btn.active { background: var(--surface-2); color: var(--text); }
 
 /* Sembrar (seed.html) */
+.seed-block {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+  margin-top: 16px;
+  background: var(--surface);
+}
+.seed-women { border-color: rgba(251, 113, 133, 0.5); }
+.seed-men { border-color: rgba(34, 211, 238, 0.5); }
+.seed-block-title { margin: 0 0 12px; font-size: 19px; }
+.seed-sub { margin: 16px 0 8px; font-size: 15px; }
 .drop-zone {
   border: 2px dashed var(--border);
   border-radius: 16px;
