@@ -1,7 +1,7 @@
 // MatchSync v2 — front-end (GitHub Pages). Habla con la API de Netlify.
 // La API vive en Netlify aunque esta página se sirva desde GitHub Pages.
-// ?api= permite cambiar la base (útil para pruebas).
-const API_BASE = (new URLSearchParams(location.search).get('api') || 'https://matchsync-sd4g.netlify.app/api').replace(/\/$/, '');
+// Base fija oficial: ningún parámetro de URL puede redirigir la sesión.
+const API_BASE = 'https://matchsync-sd4g.netlify.app/api';
 
 let tg = null;
 let me = null;
@@ -10,6 +10,12 @@ let current = null;
 let currentMatch = null;
 let chatTimer = null;
 let toastTimer = null;
+let matches = [];
+let swipeBusy = false;
+let sendBusy = false;
+let actionBusy = false;
+let chatMessages = [];
+let chatHasMore = false;
 
 function $(id) { return document.getElementById(id); }
 function esc(s) {
@@ -176,8 +182,11 @@ async function loadFeed() {
   }
 }
 async function swipe(direction) {
+  if (swipeBusy) return;
   if (!current) { toast('No hay perfil ahora'); return; }
   const target = current;
+  swipeBusy = true;
+  ['btnPass', 'btnSuper', 'btnLike'].forEach((id) => { $(id).disabled = true; });
   try {
     const data = await api('/swipe', {
       method: 'POST',
@@ -192,6 +201,9 @@ async function swipe(direction) {
     }
   } catch (e) {
     toast(e.message || 'No se pudo registrar');
+  } finally {
+    swipeBusy = false;
+    ['btnPass', 'btnSuper', 'btnLike'].forEach((id) => { $(id).disabled = false; });
   }
 }
 
@@ -234,26 +246,55 @@ async function loadMatches() {
 function stopChatPolling() {
   if (chatTimer) { clearInterval(chatTimer); chatTimer = null; }
 }
-function renderMessages(msgs) {
+function mergeMessages(incoming) {
+  const byId = new Map(chatMessages.map((m) => [m.id, m]));
+  (incoming || []).forEach((m) => byId.set(m.id, m));
+  chatMessages = [...byId.values()].sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+}
+function renderMessages(keepScroll) {
   const list = $('messagesList');
-  if (!msgs.length) {
+  const prevHeight = list.scrollHeight;
+  const prevTop = list.scrollTop;
+  if (!chatMessages.length) {
     list.innerHTML = '<p class="muted">Sin mensajes aún. ¡Saluda! 👋</p>';
     return;
   }
-  list.innerHTML = msgs.map((m) => {
+  const olderBtn = chatHasMore
+    ? '<button id="btnOlder" class="btn-ghost" type="button">Cargar mensajes anteriores</button>' : '';
+  list.innerHTML = olderBtn + chatMessages.map((m) => {
     const time = new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     return `<div class="msg ${m.mine ? 'mine' : 'theirs'}">${esc(m.body)}<span class="msg-time">${time}</span></div>`;
   }).join('');
-  list.scrollTop = list.scrollHeight;
+  const btn = $('btnOlder');
+  if (btn) btn.addEventListener('click', loadOlderMessages);
+  list.scrollTop = keepScroll ? prevTop + (list.scrollHeight - prevHeight) : list.scrollHeight;
 }
 async function loadMessages() {
   if (!currentMatch) return;
   try {
-    const data = await api(`/messages?match_id=${encodeURIComponent(currentMatch.id)}`);
-    renderMessages(data.messages || []);
+    const data = await api(`/messages?match_id=${encodeURIComponent(currentMatch.id)}&limit=50`);
+    if (!chatMessages.length) chatHasMore = !!data.has_more;
+    mergeMessages(data.messages || []);
+    renderMessages();
   } catch (e) {
-    // El chat solo funciona con match activo; si falla, se muestra el error una vez.
-    $('messagesList').innerHTML = `<p class="muted">${esc(e.message || 'No se pudieron cargar los mensajes.')}</p>`;
+    if (!chatMessages.length) {
+      $('messagesList').innerHTML = `<p class="muted">${esc(e.message || 'No se pudieron cargar los mensajes.')}</p>`;
+    }
+  }
+}
+async function loadOlderMessages() {
+  if (!currentMatch || !chatMessages.length || actionBusy) return;
+  actionBusy = true;
+  try {
+    const before = encodeURIComponent(chatMessages[0].created_at);
+    const data = await api(`/messages?match_id=${encodeURIComponent(currentMatch.id)}&limit=50&before=${before}`);
+    chatHasMore = !!data.has_more;
+    mergeMessages(data.messages || []);
+    renderMessages(true);
+  } catch (e) {
+    toast(e.message || 'No se pudieron cargar los mensajes.');
+  } finally {
+    actionBusy = false;
   }
 }
 function openChat(m) {
@@ -266,15 +307,20 @@ function openChat(m) {
     ? `<img src="${esc(photo)}" alt="" onerror="this.textContent='${esc(initial)}'">`
     : esc(initial);
   $('chatInput').value = '';
+  chatMessages = [];
+  chatHasMore = false;
   showView('chat');
   loadMessages();
   stopChatPolling();
   chatTimer = setInterval(loadMessages, 4000);
 }
 async function sendMessage() {
+  if (sendBusy) return;
   const input = $('chatInput');
   const text = input.value.trim();
   if (!text || !currentMatch) return;
+  sendBusy = true;
+  $('btnSend').disabled = true;
   try {
     await api('/messages', {
       method: 'POST',
@@ -284,6 +330,9 @@ async function sendMessage() {
     loadMessages();
   } catch (e) {
     toast(e.message || 'No se pudo enviar');
+  } finally {
+    sendBusy = false;
+    $('btnSend').disabled = false;
   }
 }
 
@@ -295,7 +344,8 @@ function openReportSheet() {
 }
 function closeReportSheet() { $('reportSheet').classList.add('hidden'); }
 async function doReport() {
-  if (!current) return;
+  if (!current || actionBusy) return;
+  actionBusy = true;
   try {
     await api('/report', {
       method: 'POST',
@@ -307,10 +357,13 @@ async function doReport() {
     renderTopCard();
   } catch (e) {
     toast(e.message || 'No se pudo reportar');
+  } finally {
+    actionBusy = false;
   }
 }
 async function doBlock() {
-  if (!current) return;
+  if (!current || actionBusy) return;
+  actionBusy = true;
   try {
     await api('/block', { method: 'POST', body: JSON.stringify({ target_telegram_id: current.telegram_id }) });
     toast('Usuario bloqueado');
@@ -319,6 +372,30 @@ async function doBlock() {
     renderTopCard();
   } catch (e) {
     toast(e.message || 'No se pudo bloquear');
+  } finally {
+    actionBusy = false;
+  }
+}
+async function doBlockFromChat() {
+  if (!currentMatch || !currentMatch.user || actionBusy) return;
+  if (!confirm(`¿Bloquear a ${currentMatch.user.name || 'esta persona'}? Desaparecerá de tus matches y del feed.`)) return;
+  actionBusy = true;
+  const blockedId = currentMatch.user.telegram_id;
+  const blockedMatchId = currentMatch.id;
+  try {
+    await api('/block', { method: 'POST', body: JSON.stringify({ target_telegram_id: blockedId }) });
+    matches = matches.filter((m) => m.id !== blockedMatchId);
+    feed = feed.filter((p) => p.telegram_id !== blockedId);
+    currentMatch = null;
+    chatMessages = [];
+    stopChatPolling();
+    toast('Usuario bloqueado');
+    showView('matches');
+    loadMatches();
+  } catch (e) {
+    toast(e.message || 'No se pudo bloquear');
+  } finally {
+    actionBusy = false;
   }
 }
 
@@ -342,6 +419,7 @@ async function init() {
   $('btnDoReport').addEventListener('click', doReport);
   $('btnDoBlock').addEventListener('click', doBlock);
   $('btnChatBack').addEventListener('click', () => { showView('matches'); loadMatches(); });
+  $('btnChatBlock').addEventListener('click', doBlockFromChat);
   $('btnSend').addEventListener('click', sendMessage);
   $('chatInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendMessage(); });
   $('profileForm').addEventListener('submit', saveProfile);
