@@ -216,14 +216,26 @@
       try {
         await assignPhotos(women, womenPhotos, 'mujeres');
         await assignPhotos(men, menPhotos, 'hombres');
-        const res = await fetch(`${API_BASE}/seed`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ seed_key: key, profiles: all }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || ('Error ' + res.status));
-        result.textContent = `Listo: ${data.created} perfiles creados (${women.length} mujeres, ${men.length} hombres).`;
+        let created = 0;
+        for (let i = 0; i < all.length; i += 50) {
+          const chunk = all.slice(i, i + 50);
+          result.textContent = `Subiendo perfiles ${i + 1}–${i + chunk.length} de ${all.length}…`;
+          result.classList.remove('hidden');
+          const res = await fetch(`${API_BASE}/seed`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ seed_key: key, profiles: chunk }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            throw new Error(
+              (data.error || ('Error ' + res.status)) +
+              `. Ya se crearon ${created} perfiles; no vuelvas a subir esos.`
+            );
+          }
+          created += data.created || chunk.length;
+        }
+        result.textContent = `Listo: ${created} perfiles creados (${women.length} mujeres, ${men.length} hombres).`;
         result.classList.remove('hidden');
         toast('Perfiles sembrados');
       } catch (e) {
