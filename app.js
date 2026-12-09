@@ -21,6 +21,7 @@ let chatMessages = [];
 let chatHasMore = false;
 let feedRemaining = null;
 let feedResetAt = null;
+let feedLimit = null;
 const FEED_LIMIT = 32;
 
 function $(id) { return document.getElementById(id); }
@@ -201,8 +202,11 @@ async function uploadProfilePhoto(file) {
     });
     if (!res.ok) throw new Error('upload ' + res.status);
     const url = `${SUPABASE_URL}/storage/v1/object/public/avatars/${filename}`;
-    $('fPhotos').value = [...current, url].join('\n');
-    status.textContent = 'Foto subida. Toca "Guardar perfil" para aplicar.';
+    const photos = [...current, url];
+    $('fPhotos').value = photos.join('\n');
+    const data = await api('/profile', { method: 'POST', body: JSON.stringify({ photos }) });
+    me = data.profile;
+    status.textContent = 'Foto subida y guardada ✅';
   } catch (e) {
     status.textContent = 'No se pudo subir la foto. Inténtalo otra vez.';
   } finally {
@@ -226,7 +230,8 @@ function updateFeedCounter() {
     el.classList.add('hidden');
     return;
   }
-  el.textContent = `Perfiles de hoy: ${FEED_LIMIT - feedRemaining}/${FEED_LIMIT} · quedan ${feedRemaining}`;
+  const lim = feedLimit || FEED_LIMIT;
+  el.textContent = `Perfiles de hoy: ${Math.max(0, lim - feedRemaining)}/${lim} · quedan ${feedRemaining}`;
   el.classList.remove('hidden');
 }
 function renderTopCard() {
@@ -237,7 +242,8 @@ function renderTopCard() {
     if (feedRemaining === 0) {
       const when = feedResetAt
         ? new Date(feedResetAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
-      stage.innerHTML = `<div class="card glass empty-card">Ya viste tus ${FEED_LIMIT}/${FEED_LIMIT} perfiles ✨<br>${when ? `Vuelven más a las ${when}.` : 'Vuelve más tarde.'}</div>`;
+      const lim = feedLimit || FEED_LIMIT;
+      stage.innerHTML = `<div class="card glass empty-card">Ya viste tus ${lim}/${lim} perfiles ✨<br>${when ? `Vuelven más a las ${when}.` : 'Vuelve más tarde.'}</div>`;
     } else {
       stage.innerHTML = '<div class="card glass empty-card">No hay más perfiles por ahora ✨<br>Vuelve más tarde.</div>';
     }
@@ -259,7 +265,7 @@ function renderTopCard() {
       </div>
       <div class="card-body">
         <h2 class="card-name">${esc(p.name)} <span class="age">${p.age ?? ''}</span></h2>
-        <p class="card-meta">${esc(p.gender || '')}${dist}</p>
+        <p class="card-meta">${p.gender === 'woman' ? 'Mujer' : p.gender === 'man' ? 'Hombre' : ''}${dist}</p>
         ${p.bio ? `<p class="card-bio">${esc(p.bio)}</p>` : ''}
         ${fantasy}
         <div class="tags">${tags}</div>
@@ -277,6 +283,7 @@ async function loadFeed() {
     feedRemaining = data.limit_reached ? 0
       : (data.remaining !== undefined && data.remaining !== null ? data.remaining : null);
     feedResetAt = data.reset_at || null;
+    if (data.limit) feedLimit = data.limit;
     if (data.profile_incomplete) {
       notice.innerHTML = 'Completa tu perfil (edad, género y qué buscas) para ver perfiles. <br><button class="btn-primary" type="button" onclick="document.getElementById(\'navProfile\').click()">Completar perfil</button>';
       notice.classList.remove('hidden');
@@ -307,7 +314,9 @@ async function swipe(direction) {
     if (data.remaining !== undefined && data.remaining !== null) feedRemaining = data.remaining;
     else if (feedRemaining !== null) feedRemaining = Math.max(0, feedRemaining - 1);
     if (data.reset_at) feedResetAt = data.reset_at;
+    if (data.limit) feedLimit = data.limit;
     renderTopCard();
+    if (!feed.length && feedRemaining > 0) loadFeed();
     if (data.matched && data.match) {
       $('matchText').textContent = `Tú y ${target.name} se gustaron · SYNC ${data.match.sync_percent}%`;
       currentMatch = { id: data.match.id, sync_percent: data.match.sync_percent, user: target };
