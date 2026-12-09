@@ -159,6 +159,12 @@ async function quickCreate() {
     toast(e.message || 'No se pudo crear');
   }
 }
+function inviteFriends() {
+  const url = 'https://t.me/share/url?url=' + encodeURIComponent('https://t.me/MatchSyncbot')
+    + '&text=' + encodeURIComponent('💘 Entra a MatchSync y haz match conmigo');
+  if (tg && tg.openTelegramLink) tg.openTelegramLink(url);
+  else window.open(url, '_blank');
+}
 async function deleteAccount() {
   if (!confirm('¿Eliminar tu cuenta y todos tus datos? No se puede deshacer.')) return;
   try {
@@ -174,23 +180,25 @@ async function deleteAccount() {
 
 async function uploadProfilePhoto(file) {
   const status = $('photoStatus');
+  const qStatus = $('qPhotoStatus');
+  const setStatus = (t) => { status.textContent = t; if (qStatus) qStatus.textContent = t; };
   const btn = $('btnUploadPhoto');
   if (!file) return;
   if (!file.type || !file.type.startsWith('image/')) {
-    status.textContent = 'Elige una imagen válida.';
+    setStatus('Elige una imagen válida.');
     return;
   }
   if (file.size > 5 * 1024 * 1024) {
-    status.textContent = 'La foto pesa más de 5 MB. Elige una más liviana.';
+    setStatus('La foto pesa más de 5 MB. Elige una más liviana.');
     return;
   }
   const current = $('fPhotos').value.split('\n').map((s) => s.trim()).filter(Boolean);
   if (current.length >= 6) {
-    status.textContent = 'Ya tienes 6 fotos, el máximo.';
+    setStatus('Ya tienes 6 fotos, el máximo.');
     return;
   }
   btn.disabled = true;
-  status.textContent = 'Subiendo foto...';
+  setStatus('Subiendo foto...');
   try {
     const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 60) || 'foto.jpg';
     const owner = (tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) || 'user';
@@ -206,9 +214,9 @@ async function uploadProfilePhoto(file) {
     $('fPhotos').value = photos.join('\n');
     const data = await api('/profile', { method: 'POST', body: JSON.stringify({ photos }) });
     me = data.profile;
-    status.textContent = 'Foto subida y guardada ✅';
+    setStatus('Foto subida y guardada ✅');
   } catch (e) {
-    status.textContent = 'No se pudo subir la foto. Inténtalo otra vez.';
+    setStatus('No se pudo subir la foto. Inténtalo otra vez.');
   } finally {
     btn.disabled = false;
     $('fPhotoFile').value = '';
@@ -351,7 +359,7 @@ async function loadMatches() {
       return `<button class="match-item" type="button" data-match-id="${esc(m.id)}">
         ${av}
         <span><span class="match-name">${esc(u.name)}${u.age ? ', ' + u.age : ''}</span><br>
-        <span class="match-sub">SYNC ${m.sync_percent}% · toca para chatear</span></span>
+        <span class="match-sub">${m.last_message ? (m.last_message.mine ? 'Tú: ' : '💬 ') + esc(m.last_message.body.slice(0, 40)) : 'SYNC ' + m.sync_percent + '% · toca para chatear'}</span></span>
       </button>`;
     }).join('');
     list.querySelectorAll('.match-item').forEach((btn) => {
@@ -546,6 +554,8 @@ async function init() {
   $('btnSend').addEventListener('click', sendMessage);
   $('chatInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendMessage(); });
   $('btnUploadPhoto').addEventListener('click', () => $('fPhotoFile').click());
+  $('btnQuickPhoto').addEventListener('click', () => $('fPhotoFile').click());
+  $('btnInvite').addEventListener('click', inviteFriends);
   $('fPhotoFile').addEventListener('change', (e) => uploadProfilePhoto(e.target.files[0]));
   $('profileForm').addEventListener('submit', saveProfile);
   wireChips('qGender', 'gender');
