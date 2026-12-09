@@ -21,7 +21,7 @@ let chatMessages = [];
 let chatHasMore = false;
 let feedRemaining = null;
 let feedResetAt = null;
-const FEED_LIMIT = 12;
+const FEED_LIMIT = 32;
 
 function $(id) { return document.getElementById(id); }
 function esc(s) {
@@ -237,7 +237,7 @@ async function loadFeed() {
     }
     if (data.limit_reached) {
       const when = data.reset_at ? new Date(data.reset_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
-      notice.textContent = `Llegaste al límite de 12 perfiles por 12 horas. Vuelve a las ${when}.`;
+      notice.textContent = `Llegaste al límite de 32 perfiles por 12 horas. Vuelve a las ${when}.`;
       notice.classList.remove('hidden');
     }
     renderTopCard();
