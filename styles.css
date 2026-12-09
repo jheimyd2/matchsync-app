@@ -355,3 +355,11 @@ main { flex: 1; }
   text-align: center;
 }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* Creación rápida de perfil */
+.quick-create { display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--border); border-radius: 16px; padding: 14px; margin-bottom: 16px; background: var(--surface); }
+.quick-title { margin: 0; font-size: 17px; font-weight: 800; }
+.chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.chip { border-radius: 999px; padding: 11px 18px; font-size: 15px; font-weight: 700; cursor: pointer; background: transparent; color: var(--text); border: 1px solid var(--border); }
+.chip.selected { background: var(--rose-deep); color: #fff; border-color: transparent; }
+.notice a.btn-primary { display: inline-block; text-decoration: none; margin-top: 8px; }

@@ -63,6 +63,28 @@
       <!-- MI PERFIL -->
       <section id="view-profile" class="view">
         <h2 class="view-title">Mi Perfil</h2>
+        <div id="quickCreate" class="quick-create">
+          <p class="quick-title">Crea tu perfil en 10 segundos</p>
+          <label class="field">Tu nombre
+            <input id="qName" type="text" maxlength="80" placeholder="Tu nombre">
+          </label>
+          <label class="field">Tu edad
+            <input id="qAge" type="number" min="18" max="120" placeholder="18+">
+          </label>
+          <p class="field">Soy</p>
+          <div class="chips" id="qGender">
+            <button type="button" class="chip" data-value="man">Hombre</button>
+            <button type="button" class="chip" data-value="woman">Mujer</button>
+          </div>
+          <p class="field">Busco</p>
+          <div class="chips" id="qPreference">
+            <button type="button" class="chip" data-value="man">Hombres</button>
+            <button type="button" class="chip" data-value="woman">Mujeres</button>
+            <button type="button" class="chip" data-value="both">Ambos</button>
+          </div>
+          <button id="btnQuickCreate" class="btn-primary block" type="button">Crear mi perfil y ver perfiles</button>
+          <p class="muted">Lo demás (foto, bio) lo agregas cuando quieras, abajo.</p>
+        </div>
         <form id="profileForm" class="form" autocomplete="off">
           <label class="field">Nombre
             <input id="fName" type="text" maxlength="80" required>

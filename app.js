@@ -107,9 +107,55 @@ async function saveProfile(ev) {
     const data = await api('/profile', { method: 'POST', body: JSON.stringify(payload) });
     me = data.profile;
     updateSyncPill();
+    prefillQuickCreate();
     toast('Perfil guardado');
+    if (me.age && me.gender && me.preference) { showView('discover'); loadFeed(); }
   } catch (e) {
     toast(e.message || 'No se pudo guardar');
+  }
+}
+// ---------- Creación rápida (4 toques) ----------
+const quickSel = { gender: null, preference: null };
+function wireChips(containerId, key) {
+  $(containerId).querySelectorAll('.chip').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      quickSel[key] = btn.dataset.value;
+      $(containerId).querySelectorAll('.chip').forEach((b) => b.classList.toggle('selected', b === btn));
+    });
+  });
+}
+function prefillQuickCreate() {
+  const u = tg && tg.initDataUnsafe && tg.initDataUnsafe.user;
+  if (me && me.name) $('qName').value = me.name;
+  else if (u && u.first_name) $('qName').value = u.first_name;
+  if (me && me.age) $('qAge').value = me.age;
+  [['qGender', 'gender'], ['qPreference', 'preference']].forEach(([id, key]) => {
+    if (me && me[key]) {
+      quickSel[key] = me[key];
+      $(id).querySelectorAll('.chip').forEach((b) => b.classList.toggle('selected', b.dataset.value === me[key]));
+    }
+  });
+}
+async function quickCreate() {
+  const name = $('qName').value.trim();
+  const age = Number($('qAge').value);
+  if (!name) { toast('Escribe tu nombre'); return; }
+  if (!age || age < 18) { toast('Pon tu edad (18+)'); return; }
+  if (!quickSel.gender) { toast('Toca: Soy Hombre o Mujer'); return; }
+  if (!quickSel.preference) { toast('Toca qué buscas'); return; }
+  try {
+    const data = await api('/profile', {
+      method: 'POST',
+      body: JSON.stringify({ name, age, gender: quickSel.gender, preference: quickSel.preference }),
+    });
+    me = data.profile;
+    fillProfileForm(me);
+    updateSyncPill();
+    toast('Perfil creado 💘');
+    showView('discover');
+    loadFeed();
+  } catch (e) {
+    toast(e.message || 'No se pudo crear');
   }
 }
 async function deleteAccount() {
@@ -493,6 +539,9 @@ async function init() {
   $('btnUploadPhoto').addEventListener('click', () => $('fPhotoFile').click());
   $('fPhotoFile').addEventListener('change', (e) => uploadProfilePhoto(e.target.files[0]));
   $('profileForm').addEventListener('submit', saveProfile);
+  wireChips('qGender', 'gender');
+  wireChips('qPreference', 'preference');
+  $('btnQuickCreate').addEventListener('click', quickCreate);
   $('btnDeleteAccount').addEventListener('click', deleteAccount);
   $('btnMatchChat').addEventListener('click', () => {
     $('matchOverlay').classList.add('hidden');
@@ -503,12 +552,18 @@ async function init() {
   // Sin Telegram no hay autenticación: se muestra igual la app con el aviso.
   if (!hasTelegramAuth()) {
     const notice = $('notice');
-    notice.textContent = 'Abre la app desde Telegram (@MatchSyncbot → Abrir MatchSync) para ver perfiles.';
+    notice.innerHTML = 'Para crear tu perfil, abre MatchSync desde Telegram.<br><a class="btn-primary" href="https://t.me/MatchSyncbot">Abrir en Telegram</a>';
     notice.classList.remove('hidden');
     $('cardStage').innerHTML = '<div class="card glass empty-card">Fuera de Telegram no hay perfiles.<br>Ábrela desde el bot 💘</div>';
     return;
   }
   await loadProfile();
+  prefillQuickCreate();
+  if (!me || !me.age || !me.gender || !me.preference) {
+    showView('profile');
+    toast('Crea tu perfil en 10 segundos');
+    return;
+  }
   showView('discover');
   loadFeed();
 }
