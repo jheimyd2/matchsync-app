@@ -34,6 +34,7 @@
             <textarea id="jsonWomen" rows="5" placeholder='[{"name":"Elara","age":26,"gender":"woman","preference":"man","bio":"...","interests":["café","cine"]}]'></textarea>
           </label>
           <button id="btnLoadWomen" class="btn-primary block" type="button">Cargar JSON de mujeres</button>
+          <label class="field">O elige el archivo JSON de mujeres<input id="fileJsonWomen" type="file" accept=".json,application/json"></label>
           <button id="btnClearWomen" class="btn-ghost block" type="button">Limpiar mujeres</button>
         </div>
         <h4 class="seed-sub">Perfiles (<span id="countWomen">0</span>)</h4>
@@ -143,7 +144,7 @@
     // Carga un JSON en un bloque. Rechaza perfiles del género contrario para no cruzarlos.
     function loadJson(textareaId, gender, target) {
       try {
-        const parsed = JSON.parse($(textareaId).value);
+        const parsed = JSON.parse($(textareaId).value.replace(/[“”]/g, '"'));
         if (!Array.isArray(parsed) || !parsed.length) throw new Error('El JSON debe ser un arreglo con al menos 1 perfil');
         const rejected = [];
         const valid = [];
@@ -247,6 +248,11 @@
     }
 
     $('btnLoadWomen').addEventListener('click', () => loadJson('jsonWomen', 'woman', women));
+    $('fileJsonWomen').addEventListener('change', async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      $('jsonWomen').value = await f.text();
+      loadJson('jsonWomen', 'woman', women);
+    });
     $('btnLoadMen').addEventListener('click', () => loadJson('jsonMen', 'man', men));
     $('btnClearWomen').addEventListener('click', () => { women = []; womenPhotos = []; renderAll(); });
     $('btnClearMen').addEventListener('click', () => { men = []; menPhotos = []; renderAll(); });
