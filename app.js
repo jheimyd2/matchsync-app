@@ -215,7 +215,7 @@ async function uploadProfilePhoto(file) {
   try {
     const safe = (file.name || 'foto.jpg').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 60) || 'foto.jpg';
     const owner = (tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) || 'user';
-    const filename = `user-${owner}-${Date.now()}-${safe}`;
+    const filename = `user-${owner}-${Date.now()}.jpg`;
     const res = await fetch(`${SUPABASE_URL}/storage/v1/object/avatars/${filename}`, {
       method: 'POST',
       headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}`, 'Content-Type': 'image/jpeg' },
@@ -416,28 +416,32 @@ function renderMessages(keepScroll) {
 }
 async function loadMessages() {
   if (!currentMatch) return;
+  const matchId = currentMatch.id;
   try {
-    const data = await api(`/messages?match_id=${encodeURIComponent(currentMatch.id)}&limit=50`);
+    const data = await api(`/messages?match_id=${encodeURIComponent(matchId)}&limit=50`);
+    if (!currentMatch || currentMatch.id !== matchId) return;
     if (!chatMessages.length) chatHasMore = !!data.has_more;
     mergeMessages(data.messages || []);
     renderMessages();
   } catch (e) {
-    if (!chatMessages.length) {
+    if (currentMatch && currentMatch.id === matchId && !chatMessages.length) {
       $('messagesList').innerHTML = `<p class="muted">${esc(e.message || 'No se pudieron cargar los mensajes.')}</p>`;
     }
   }
 }
 async function loadOlderMessages() {
   if (!currentMatch || !chatMessages.length || actionBusy) return;
+  const matchId = currentMatch.id;
   actionBusy = true;
   try {
     const before = encodeURIComponent(chatMessages[0].created_at);
-    const data = await api(`/messages?match_id=${encodeURIComponent(currentMatch.id)}&limit=50&before=${before}`);
+    const data = await api(`/messages?match_id=${encodeURIComponent(matchId)}&limit=50&before=${before}`);
+    if (!currentMatch || currentMatch.id !== matchId) return;
     chatHasMore = !!data.has_more;
     mergeMessages(data.messages || []);
     renderMessages(true);
   } catch (e) {
-    toast(e.message || 'No se pudieron cargar los mensajes.');
+    if (currentMatch && currentMatch.id === matchId) toast(e.message || 'No se pudieron cargar los mensajes.');
   } finally {
     actionBusy = false;
   }
@@ -464,17 +468,20 @@ async function sendMessage() {
   const input = $('chatInput');
   const text = input.value.trim();
   if (!text || !currentMatch) return;
+  const matchId = currentMatch.id;
   sendBusy = true;
   $('btnSend').disabled = true;
   try {
     await api('/messages', {
       method: 'POST',
-      body: JSON.stringify({ match_id: currentMatch.id, body: text }),
+      body: JSON.stringify({ match_id: matchId, body: text }),
     });
-    input.value = '';
-    loadMessages();
+    if (currentMatch && currentMatch.id === matchId) {
+      input.value = '';
+      loadMessages();
+    }
   } catch (e) {
-    toast(e.message || 'No se pudo enviar');
+    if (currentMatch && currentMatch.id === matchId) toast(e.message || 'No se pudo enviar');
   } finally {
     sendBusy = false;
     $('btnSend').disabled = false;
