@@ -1,5 +1,5 @@
 // MatchSync v2 — front-end (GitHub Pages). Habla con la API de Supabase.
-// La API vive en Supabase aunque esta página se sirva desde GitHub Pages.
+// La API vive en Supabase.
 // Base fija oficial: ningún parámetro de URL puede redirigir la sesión.
 const API_BASE = 'https://grpkajqzhiohaewhqgyh.supabase.co/functions/v1/matchsync-api';
 // Subida de fotos: mismo mecanismo que seed.html (bucket público "avatars").
@@ -26,7 +26,7 @@ const FEED_LIMIT = 32;
 
 function $(id) { return document.getElementById(id); }
 function esc(s) {
-  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 function toast(msg) {
   const el = $('toast');
@@ -42,7 +42,7 @@ function authHeaders() {
   };
 }
 async function api(path, options) {
-  const res = await fetch(`${API_BASE}${path}`, { ...(options || {}), headers: authHeaders() });
+  const ctrl = new AbortController(); const to = setTimeout(() => ctrl.abort(), 15000); let res; try { res = await fetch(`${API_BASE}${path}`, { ...(options || {}), headers: authHeaders(), signal: ctrl.signal }); } finally { clearTimeout(to); }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || ('Error ' + res.status));
   return data;
@@ -144,7 +144,7 @@ async function quickCreate() {
   const name = $('qName').value.trim();
   const age = Number($('qAge').value);
   if (!name) { toast('Escribe tu nombre'); return; }
-  if (!age || age < 18) { toast('Pon tu edad (18+)'); return; }
+  if (!age || age < 18 || age > 120) { toast('Pon tu edad (18+)'); return; }
   if (!quickSel.gender) { toast('Toca: Soy Hombre o Mujer'); return; }
   if (!quickSel.preference) { toast('Toca qué buscas'); return; }
   if (!$('fPhotos').value.trim() && !(me && me.photos && me.photos.length)) { toast('Agrega tu foto de perfil'); return; }
@@ -156,6 +156,7 @@ async function quickCreate() {
     me = data.profile;
     fillProfileForm(me);
     updateSyncPill();
+    prefillQuickCreate();
     toast('Perfil creado 💘');
     showView('discover');
     loadFeed();
@@ -176,6 +177,8 @@ async function deleteAccount() {
     toast('Cuenta eliminada');
     me = null;
     feed = [];
+    prefillQuickCreate();
+    showView('profile');
     renderTopCard();
   } catch (e) {
     toast(e.message || 'No se pudo eliminar');
