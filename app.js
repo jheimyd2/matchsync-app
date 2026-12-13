@@ -70,6 +70,7 @@ async function loadProfile() {
     updateSyncPill();
     return me;
   } catch (e) {
+    toast('No se pudo cargar tu perfil. Cierra y abre MatchSync otra vez.');
     me = null;
     return null;
   }
@@ -126,6 +127,7 @@ function wireChips(containerId, key) {
   });
 }
 function prefillQuickCreate() {
+  if (me && Number(me.telegram_id)===960073862) $('adminPanel').classList.remove('hidden');
   const completo = !!(me && me.age && me.gender && me.preference);
   $('quickCreate').style.display = completo ? 'none' : '';
   $('profileForm').style.display = completo ? '' : 'none';
@@ -570,6 +572,7 @@ async function init() {
   wireChips('qPreference', 'preference');
   $('btnQuickCreate').addEventListener('click', quickCreate);
   $('btnDeleteAccount').addEventListener('click', deleteAccount);
+  $('btnAdmin').addEventListener('click', async () => { const qtext = prompt('Buscar usuario (nombre o id). Vacío = recientes'); const d = await api('/admin?q=' + encodeURIComponent(qtext||'')); $('adminOut').innerHTML = (d.users||[]).map(u=>`<p>${esc(u.name)} · ${u.telegram_id} <button data-admin-user="${u.telegram_id}">Ver chats</button></p>`).join('') + '<p>Reportes: ' + (d.reports||[]).length + '</p>'; document.querySelectorAll('[data-admin-user]').forEach(b=>b.addEventListener('click', async()=>{ const dd=await api('/admin?telegram_id='+b.dataset.adminUser); $('adminOut').innerHTML=(dd.messages||[]).map(m=>`<p>${esc(m.sender_telegram_id)}: ${esc(m.body)}</p>`).join('')||'Sin mensajes'; })); });
   $('btnMatchChat').addEventListener('click', () => {
     $('matchOverlay').classList.add('hidden');
     if (currentMatch) openChat(currentMatch);
