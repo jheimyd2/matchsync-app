@@ -1,5 +1,5 @@
-// MatchSync v2 — front-end (GitHub Pages). Habla con la API de Supabase.
-// La API vive en Supabase aunque esta página se sirva desde GitHub Pages.
+// MatchSync v2 — front-end (GitHub Pages). Habla con la API de Netlify.
+// La API vive en Netlify aunque esta página se sirva desde GitHub Pages.
 // Base fija oficial: ningún parámetro de URL puede redirigir la sesión.
 const API_BASE = 'https://grpkajqzhiohaewhqgyh.supabase.co/functions/v1/matchsync-api';
 // Subida de fotos: mismo mecanismo que seed.html (bucket público "avatars").
@@ -126,6 +126,9 @@ function wireChips(containerId, key) {
   });
 }
 function prefillQuickCreate() {
+  const completo = !!(me && me.age && me.gender && me.preference);
+  $('quickCreate').style.display = completo ? 'none' : '';
+  $('profileForm').style.display = completo ? '' : 'none';
   const u = tg && tg.initDataUnsafe && tg.initDataUnsafe.user;
   if (me && me.name) $('qName').value = me.name;
   else if (u && u.first_name) $('qName').value = u.first_name;
