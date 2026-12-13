@@ -555,8 +555,17 @@ function initTelegram() {
     try { tg.ready(); tg.expand(); } catch (e) { /* no bloquea la app */ }
   }
 }
+
+function applyLanguage() {
+  const lang = (tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.language_code) || navigator.language || 'en';
+  if (String(lang).toLowerCase().startsWith('es')) return;
+  const map = {'Descubrir':'Discover','Matches':'Matches','Mi Perfil':'My Profile','Crea tu perfil en 10 segundos':'Create your profile in 10 seconds','Tu nombre':'Your name','Tu edad':'Your age','Soy':'I am','Busco':'Looking for','Hombre':'Man','Mujer':'Woman','Hombres':'Men','Mujeres':'Women','Ambos':'Both','📷 Agregar mi foto de perfil':'📷 Add my profile photo','Crear mi perfil y ver perfiles':'Create my profile and see profiles','La bio la agregas cuando quieras.':'Add your bio whenever you want.','Eliminar mi cuenta':'Delete my account','Invitar amigos':'Invite friends','Reportar / bloquear':'Report / block'};
+  document.querySelectorAll('*').forEach(el=>{ if(el.children.length===0 && map[el.textContent.trim()]) el.textContent=map[el.textContent.trim()]; });
+}
+
 async function init() {
   initTelegram();
+  applyLanguage();
   $('navDiscover').addEventListener('click', () => { showView('discover'); loadFeed(); });
   $('navMatches').addEventListener('click', () => { showView('matches'); loadMatches(); });
   $('navProfile').addEventListener('click', () => { showView('profile'); });
