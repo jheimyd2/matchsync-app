@@ -233,7 +233,7 @@ async function uploadProfilePhoto(file) {
     me = data.profile;
     setStatus('Foto subida y guardada ✅');
   } catch (e) {
-    setStatus('No se pudo subir la foto. Inténtalo otra vez.');
+    setStatus('Error foto: ' + (e && e.message || e));
   } finally {
     btn.disabled = false;
     $('fPhotoFile').value = '';
