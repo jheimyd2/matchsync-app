@@ -147,6 +147,7 @@ async function quickCreate() {
   if (!age || age < 18) { toast('Pon tu edad (18+)'); return; }
   if (!quickSel.gender) { toast('Toca: Soy Hombre o Mujer'); return; }
   if (!quickSel.preference) { toast('Toca qué buscas'); return; }
+  if (!$('fPhotos').value.trim() && !(me && me.photos && me.photos.length)) { toast('Agrega tu foto de perfil'); return; }
   try {
     const data = await api('/profile', {
       method: 'POST',
