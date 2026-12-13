@@ -348,6 +348,7 @@ async function swipe(direction) {
 // ---------- Matches ----------
 async function loadMatches() {
   const list = $('matchesList');
+  if (!hasTelegramAuth()) { list.innerHTML = '<p class="muted">Abre MatchSync desde Telegram para ver tus matches.</p>'; return; }
   list.innerHTML = '<p class="muted">Cargando matches...</p>';
   try {
     const data = await api('/matches');
@@ -581,6 +582,7 @@ async function init() {
     notice.innerHTML = 'Para crear tu perfil, abre MatchSync desde Telegram.<br><a class="btn-primary" href="https://t.me/MatchSyncbot">Abrir en Telegram</a>';
     notice.classList.remove('hidden');
     $('cardStage').innerHTML = '<div class="card glass empty-card">Fuera de Telegram no hay perfiles.<br>Ábrela desde el bot 💘</div>';
+    prefillQuickCreate();
     return;
   }
   await loadProfile();
