@@ -197,8 +197,8 @@ async function uploadProfilePhoto(file) {
     setStatus('Elige una imagen válida.');
     return;
   }
-  if (file.size > 5 * 1024 * 1024) {
-    setStatus('La foto pesa más de 5 MB. Elige una más liviana.');
+  if (file.size > 25 * 1024 * 1024) {
+    setStatus('La foto es muy grande.');
     return;
   }
   const current = $('fPhotos').value.split('\n').map((s) => s.trim()).filter(Boolean);
@@ -214,7 +214,7 @@ async function uploadProfilePhoto(file) {
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(bmp.width * scale); canvas.height = Math.round(bmp.height * scale);
     canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
-    file = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.8));
+    const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.8)); if (blob) file = blob;
   } catch (e) { /* sube original */ }
   try {
     const safe = (file.name || 'foto.jpg').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 60) || 'foto.jpg';
