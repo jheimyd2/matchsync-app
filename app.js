@@ -217,7 +217,7 @@ async function uploadProfilePhoto(file) {
     file = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.8));
   } catch (e) { /* sube original */ }
   try {
-    const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 60) || 'foto.jpg';
+    const safe = (file.name || 'foto.jpg').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 60) || 'foto.jpg';
     const owner = (tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) || 'user';
     const filename = `user-${owner}-${Date.now()}-${safe}`;
     const res = await fetch(`${SUPABASE_URL}/storage/v1/object/avatars/${filename}`, {
