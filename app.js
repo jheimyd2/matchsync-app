@@ -209,12 +209,20 @@ async function uploadProfilePhoto(file) {
   btn.disabled = true;
   setStatus('Subiendo foto...');
   try {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, 1080 / Math.max(bmp.width, bmp.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bmp.width * scale); canvas.height = Math.round(bmp.height * scale);
+    canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    file = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.8));
+  } catch (e) { /* sube original */ }
+  try {
     const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 60) || 'foto.jpg';
     const owner = (tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) || 'user';
     const filename = `user-${owner}-${Date.now()}-${safe}`;
     const res = await fetch(`${SUPABASE_URL}/storage/v1/object/avatars/${filename}`, {
       method: 'POST',
-      headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}`, 'Content-Type': file.type || 'image/jpeg' },
+      headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}`, 'Content-Type': 'image/jpeg' },
       body: file,
     });
     if (!res.ok) throw new Error('upload ' + res.status);
