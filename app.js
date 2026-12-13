@@ -1,5 +1,5 @@
-// MatchSync v2 — front-end (GitHub Pages). Habla con la API de Netlify.
-// La API vive en Netlify aunque esta página se sirva desde GitHub Pages.
+// MatchSync v2 — front-end (GitHub Pages). Habla con la API de Supabase.
+// La API vive en Supabase aunque esta página se sirva desde GitHub Pages.
 // Base fija oficial: ningún parámetro de URL puede redirigir la sesión.
 const API_BASE = 'https://grpkajqzhiohaewhqgyh.supabase.co/functions/v1/matchsync-api';
 // Subida de fotos: mismo mecanismo que seed.html (bucket público "avatars").
