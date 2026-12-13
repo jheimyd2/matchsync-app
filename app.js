@@ -572,7 +572,6 @@ async function init() {
   $('btnSend').addEventListener('click', sendMessage);
   $('chatInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendMessage(); });
   $('btnUploadPhoto').addEventListener('click', () => $('fPhotoFile').click());
-  $('btnQuickPhoto').addEventListener('click', () => $('fPhotoFile').click());
   $('btnInvite').addEventListener('click', inviteFriends);
   $('fPhotoFile').addEventListener('change', (e) => uploadProfilePhoto(e.target.files[0]));
   $('profileForm').addEventListener('submit', saveProfile);
