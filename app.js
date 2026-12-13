@@ -193,15 +193,11 @@ async function uploadProfilePhoto(file) {
   const setStatus = (t) => { status.textContent = t; if (qStatus) qStatus.textContent = t; };
   const btn = $('btnUploadPhoto');
   if (!file) return;
-  if (!file.type || !file.type.startsWith('image/')) {
+  if (false) {
     setStatus('Elige una imagen válida.');
     return;
   }
-  if (file.size > 25 * 1024 * 1024) {
-    setStatus('La foto es muy grande.');
-    return;
-  }
-  const current = $('fPhotos').value.split('\n').map((s) => s.trim()).filter(Boolean);
+    const current = $('fPhotos').value.split('\n').map((s) => s.trim()).filter(Boolean);
   if (current.length >= 6) {
     setStatus('Ya tienes 6 fotos, el máximo.');
     return;
