@@ -204,15 +204,24 @@ async function uploadProfilePhoto(file) {
   }
   btn.disabled = true;
   setStatus('Subiendo foto...');
+  let etapa = 'comprimiendo';
   try {
-    const bmp = await createImageBitmap(file);
-    const scale = Math.min(1, 1080 / Math.max(bmp.width, bmp.height));
+    let bmp;
+    try { bmp = await createImageBitmap(file); } catch (e) {
+      // iPhone/HEIC: createImageBitmap puede fallar; el decodificador del sistema vía <img> suele abrirla.
+      const url = URL.createObjectURL(file);
+      try { bmp = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = url; }); }
+      finally { URL.revokeObjectURL(url); }
+    }
+    const w = bmp.width || bmp.naturalWidth, h = bmp.height || bmp.naturalHeight;
+    const scale = Math.min(1, 1080 / Math.max(w, h));
     const canvas = document.createElement('canvas');
-    canvas.width = Math.round(bmp.width * scale); canvas.height = Math.round(bmp.height * scale);
+    canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale);
     canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
     const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.8)); if (blob) file = blob;
   } catch (e) { /* sube original */ }
   try {
+    etapa = 'subiendo';
     const safe = (file.name || 'foto.jpg').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 60) || 'foto.jpg';
     const owner = (tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) || 'user';
     const filename = `user-${owner}-${Date.now()}.jpg`;
@@ -225,11 +234,12 @@ async function uploadProfilePhoto(file) {
     const url = `${SUPABASE_URL}/storage/v1/object/public/avatars/${filename}`;
     const photos = [...current, url];
     $('fPhotos').value = photos.join('\n');
+    etapa = 'guardando';
     const data = await api('/profile', { method: 'POST', body: JSON.stringify({ photos }) });
     me = data.profile;
     setStatus('Foto subida y guardada ✅');
   } catch (e) {
-    setStatus('Error foto: ' + (e && e.message || e));
+    setStatus('Error foto (' + etapa + '): ' + (e && e.message || e));
   } finally {
     btn.disabled = false;
     $('fPhotoFile').value = '';
@@ -583,7 +593,6 @@ async function init() {
   $('btnChatBlock').addEventListener('click', doBlockFromChat);
   $('btnSend').addEventListener('click', sendMessage);
   $('chatInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendMessage(); });
-  $('btnUploadPhoto').addEventListener('click', () => $('fPhotoFile').click());
   $('btnInvite').addEventListener('click', inviteFriends);
   $('fPhotoFile').addEventListener('change', (e) => uploadProfilePhoto(e.target.files[0]));
   $('profileForm').addEventListener('submit', saveProfile);
