@@ -202,7 +202,7 @@ async function uploadProfilePhoto(file) {
     setStatus('Ya tienes 6 fotos, el máximo.');
     return;
   }
-  btn.disabled = true;
+  if (btn) btn.disabled = true;
   setStatus('Subiendo foto...');
   let etapa = 'comprimiendo';
   try {
@@ -241,7 +241,7 @@ async function uploadProfilePhoto(file) {
   } catch (e) {
     setStatus('Error foto (' + etapa + '): ' + (e && e.message || e));
   } finally {
-    btn.disabled = false;
+    if (btn) btn.disabled = false;
     $('fPhotoFile').value = '';
   }
 }
