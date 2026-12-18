@@ -153,7 +153,7 @@ async function quickCreate() {
   try {
     const data = await api('/profile', {
       method: 'POST',
-      body: JSON.stringify({ name, age, gender: quickSel.gender, preference: quickSel.preference }),
+      body: JSON.stringify({ name, age, gender: quickSel.gender, preference: quickSel.preference, photos: $('fPhotos').value.split('\n').map((s) => s.trim()).filter(Boolean).slice(-6) }),
     });
     me = data.profile;
     fillProfileForm(me);
@@ -187,62 +187,111 @@ async function deleteAccount() {
   }
 }
 
-async function uploadProfilePhoto(file) {
+async function uploadProfilePhoto(originalFile) {
   const status = $('photoStatus');
   const qStatus = $('qPhotoStatus');
-  const setStatus = (t) => { status.textContent = t; if (qStatus) qStatus.textContent = t; };
+  const setStatus = (t) => {
+    if (status) status.textContent = t;
+    if (qStatus) qStatus.textContent = t;
+  };
   const btn = $('btnUploadPhoto');
-  if (!file) return;
-  if (false) {
-    setStatus('Elige una imagen válida.');
-    return;
-  }
-    const current = $('fPhotos').value.split('\n').map((s) => s.trim()).filter(Boolean);
-  if (current.length >= 6) {
-    setStatus('Ya tienes 6 fotos, el máximo.');
-    return;
-  }
-  if (btn) btn.disabled = true;
+  if (!originalFile) return;
+  // Nunca se rechaza por tamaño ni tipo: se comprime si se puede y,
+  // si ya hay 6 fotos, la nueva reemplaza la más vieja (la primera).
+  const current = $('fPhotos').value.split('\n').map((s) => s.trim()).filter(Boolean);
+  if (btn) { btn.style.opacity = '0.6'; btn.style.pointerEvents = 'none'; }
   setStatus('Subiendo foto...');
   let etapa = 'comprimiendo';
+  let file = originalFile;
+  let compressed = false;
   try {
     let bmp;
-    try { bmp = await createImageBitmap(file); } catch (e) {
-      // iPhone/HEIC: createImageBitmap puede fallar; el decodificador del sistema vía <img> suele abrirla.
-      const url = URL.createObjectURL(file);
-      try { bmp = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = url; }); }
-      finally { URL.revokeObjectURL(url); }
+    try { bmp = await createImageBitmap(originalFile, { imageOrientation: 'from-image' }); }
+    catch (e1) {
+      try { bmp = await createImageBitmap(originalFile); }
+      catch (e2) {
+        // iPhone/HEIC: el decodificador del sistema vía <img> suele abrirla.
+        const url = URL.createObjectURL(originalFile);
+        try { bmp = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = url; }); }
+        finally { URL.revokeObjectURL(url); }
+      }
     }
     const w = bmp.width || bmp.naturalWidth, h = bmp.height || bmp.naturalHeight;
+    if (!w || !h) throw new Error('sin dimensiones');
     const scale = Math.min(1, 1080 / Math.max(w, h));
     const canvas = document.createElement('canvas');
-    canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale);
+    canvas.width = Math.max(1, Math.round(w * scale));
+    canvas.height = Math.max(1, Math.round(h * scale));
     canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.8)); if (blob) file = blob;
-  } catch (e) { /* sube original */ }
+    const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.8));
+    if (blob && blob.size) { file = blob; compressed = true; }
+  } catch (e) { /* no se pudo comprimir: sube el original tal cual */ }
   try {
     etapa = 'subiendo';
-    const safe = (file.name || 'foto.jpg').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 60) || 'foto.jpg';
     const owner = (tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) || 'user';
-    const filename = `user-${owner}-${Date.now()}.jpg`;
-    const res = await fetch(`${SUPABASE_URL}/storage/v1/object/avatars/${filename}`, {
-      method: 'POST',
-      headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}`, 'Content-Type': 'image/jpeg' },
-      body: file,
-    });
-    if (!res.ok) throw new Error('upload ' + res.status);
-    const url = `${SUPABASE_URL}/storage/v1/object/public/avatars/${filename}`;
-    const photos = [...current, url];
+    const extOf = (name, type) => {
+      const m = String(name || '').toLowerCase().match(/\.([a-z0-9]{2,5})$/);
+      if (m) return m[1];
+      const byType = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/heic': 'heic', 'image/heif': 'heif' };
+      return byType[type] || 'bin';
+    };
+    // Intento 1: comprimida JPEG (o el original con su tipo real).
+    // Intento 2: el archivo original con su tipo/extensión reales (HEIC incluido).
+    // Intento 3: el original como octet-stream, por si el bucket filtra tipos.
+    const attempts = [];
+    if (compressed) attempts.push({ body: file, type: 'image/jpeg', ext: 'jpg' });
+    attempts.push({ body: originalFile, type: originalFile.type || 'application/octet-stream', ext: extOf(originalFile.name, originalFile.type) });
+    attempts.push({ body: originalFile, type: 'application/octet-stream', ext: extOf(originalFile.name, originalFile.type) });
+    let url = null;
+    let lastErr = null;
+    for (let i = 0; i < attempts.length && !url; i++) {
+      const a = attempts[i];
+      if (i > 0 && a.body === attempts[i - 1].body && a.type === attempts[i - 1].type) continue;
+      const filename = `user-${owner}-${Date.now()}-${i}.${a.ext}`;
+      try {
+        const res = await fetch(`${SUPABASE_URL}/storage/v1/object/avatars/${filename}`, {
+          method: 'POST',
+          headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}`, 'Content-Type': a.type },
+          body: a.body,
+        });
+        if (!res.ok) {
+          const txt = (await res.text().catch(() => '')).slice(0, 120);
+          throw new Error('HTTP ' + res.status + (txt ? ' ' + txt : ''));
+        }
+        url = `${SUPABASE_URL}/storage/v1/object/public/avatars/${filename}`;
+      } catch (e) { lastErr = e; }
+    }
+    if (!url) throw lastErr || new Error('sin respuesta del servidor de fotos');
+    const photos = [...current.slice(-5), url];
     $('fPhotos').value = photos.join('\n');
     etapa = 'guardando';
-    const data = await api('/profile', { method: 'POST', body: JSON.stringify({ photos }) });
-    me = data.profile;
-    setStatus('Foto subida y guardada ✅');
+    let saveErr = null;
+    for (let i = 0; i < 2; i++) {
+      try {
+        const data = await api('/profile', { method: 'POST', body: JSON.stringify({ photos }) });
+        me = data.profile;
+        saveErr = null;
+        break;
+      } catch (e) {
+        saveErr = e;
+        if (i === 0) await new Promise(r => setTimeout(r, 900));
+      }
+    }
+    if (saveErr) {
+      // La foto SÍ subió: queda en el formulario y se guarda al tocar el botón.
+      const quickVisible = $('quickCreate') && $('quickCreate').style.display !== 'none';
+      setStatus(quickVisible
+        ? 'Foto subida ✅ Completa tu perfil y toca Crear mi perfil.'
+        : 'Foto subida ✅ Toca Guardar perfil para guardarla.');
+    } else {
+      setStatus(current.length >= 6 ? 'Foto subida y guardada ✅ (reemplazó la más vieja)' : 'Foto subida y guardada ✅');
+    }
   } catch (e) {
     setStatus('Error foto (' + etapa + '): ' + (e && e.message || e));
   } finally {
-    if (btn) btn.disabled = false;
-    $('fPhotoFile').value = '';
+    if (btn) { btn.style.opacity = ''; btn.style.pointerEvents = ''; }
+    const input = $('fPhotoFile');
+    if (input) input.value = '';
   }
 }
 
