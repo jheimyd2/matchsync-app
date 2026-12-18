@@ -89,7 +89,9 @@ function fillProfileForm(p) {
   $('fPaused').checked = !!p.is_paused;
 }
 function updateSyncPill() {
-  $('syncPill').textContent = me ? `♥ SYNC · ${esc(me.name || '')}` : '♥ SYNC';
+  if (!me) { $('syncPill').textContent = '♥ SYNC'; return; }
+  const streakText = me.streak > 1 ? ` · 🔥 ${me.streak}` : '';
+  $('syncPill').textContent = `♥ SYNC · ${me.name || ''}${streakText}`;
 }
 async function saveProfile(ev) {
   ev.preventDefault();
@@ -364,6 +366,12 @@ async function loadFeed() {
       : (data.remaining !== undefined && data.remaining !== null ? data.remaining : null);
     feedResetAt = data.reset_at || null;
     if (data.limit) feedLimit = data.limit;
+    if (data.streak !== undefined && me) {
+      const prevStreak = me.streak || 0;
+      me.streak = data.streak;
+      updateSyncPill();
+      if (data.streak !== prevStreak && [3, 7, 14, 30].includes(data.streak)) toast(`🔥 ¡Racha de ${data.streak} días!`);
+    }
     if (data.profile_incomplete) {
       notice.innerHTML = 'Completa tu perfil (edad, género y qué buscas) para ver perfiles. <br><button class="btn-primary" type="button" onclick="document.getElementById(\'navProfile\').click()">Completar perfil</button>';
       notice.classList.remove('hidden');
@@ -395,6 +403,12 @@ async function swipe(direction) {
     else if (feedRemaining !== null) feedRemaining = Math.max(0, feedRemaining - 1);
     if (data.reset_at) feedResetAt = data.reset_at;
     if (data.limit) feedLimit = data.limit;
+    if (data.streak !== undefined && me) {
+      const prevStreak = me.streak || 0;
+      me.streak = data.streak;
+      updateSyncPill();
+      if (data.streak !== prevStreak && [3, 7, 14, 30].includes(data.streak)) toast(`🔥 ¡Racha de ${data.streak} días!`);
+    }
     renderTopCard();
     if (!feed.length && feedRemaining > 0) loadFeed();
     if (data.matched && data.match) {
