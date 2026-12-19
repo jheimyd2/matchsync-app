@@ -63,6 +63,7 @@ function showView(name) {
 
 // ---------- Perfil ----------
 async function loadProfile() {
+  for (let intento = 0; intento < 3; intento++) {
   try {
     const data = await api('/profile');
     me = data.profile;
@@ -70,9 +71,13 @@ async function loadProfile() {
     updateSyncPill();
     return me;
   } catch (e) {
-    toast('No se pudo cargar tu perfil. Cierra y abre MatchSync otra vez.');
-    me = null;
-    return null;
+    if (intento === 2) {
+      toast('No se pudo cargar tu perfil. Cierra y abre MatchSync otra vez.');
+      me = null;
+      return null;
+    }
+    await new Promise((r) => setTimeout(r, 1200));
+  }
   }
 }
 function fillProfileForm(p) {
@@ -123,10 +128,16 @@ const quickSel = { gender: null, preference: null };
 function wireChips(containerId, key) {
   $(containerId).querySelectorAll('.chip').forEach((btn) => {
     btn.addEventListener('click', () => {
-      quickSel[key] = btn.dataset.value;
+      quickSel[key] = btn.dataset.value; saveDraft();
       $(containerId).querySelectorAll('.chip').forEach((b) => b.classList.toggle('selected', b === btn));
     });
   });
+}
+function saveDraft() {
+  try { localStorage.setItem('ms_draft', JSON.stringify({ name: $('qName').value, age: $('qAge').value, gender: quickSel.gender, preference: quickSel.preference })); } catch (e) {}
+}
+function loadDraft() {
+  try { return JSON.parse(localStorage.getItem('ms_draft') || 'null'); } catch (e) { return null; }
 }
 function prefillQuickCreate() {
   if (me && Number(me.telegram_id)===960073862) $('adminPanel').classList.remove('hidden');
@@ -137,10 +148,17 @@ function prefillQuickCreate() {
   if (me && me.name) $('qName').value = me.name;
   else if (u && u.first_name) $('qName').value = u.first_name;
   if (me && me.age) $('qAge').value = me.age;
+  const draft = loadDraft();
+  if (draft) {
+    if (!$('qName').value && draft.name) $('qName').value = draft.name;
+    if (!$('qAge').value && draft.age) $('qAge').value = draft.age;
+    if (!quickSel.gender && draft.gender) quickSel.gender = draft.gender;
+    if (!quickSel.preference && draft.preference) quickSel.preference = draft.preference;
+  }
   [['qGender', 'gender'], ['qPreference', 'preference']].forEach(([id, key]) => {
     if (me && me[key]) {
       quickSel[key] = me[key];
-      $(id).querySelectorAll('.chip').forEach((b) => b.classList.toggle('selected', b.dataset.value === me[key]));
+      $(id).querySelectorAll('.chip').forEach((b) => b.classList.toggle('selected', b.dataset.value === quickSel[key]));
     }
   });
 }
@@ -152,12 +170,15 @@ async function quickCreate() {
   if (!quickSel.gender) { toast('Toca: Soy Hombre o Mujer'); return; }
   if (!quickSel.preference) { toast('Toca qué buscas'); return; }
   // La foto no bloquea crear el perfil: se puede agregar después en Mi Perfil.
+  saveDraft();
   try {
-    const data = await api('/profile', {
-      method: 'POST',
-      body: JSON.stringify({ name, age, gender: quickSel.gender, preference: quickSel.preference, photos: $('fPhotos').value.split('\n').map((s) => s.trim()).filter(Boolean).slice(-6) }),
-    });
+    const payload = { name, age, gender: quickSel.gender, preference: quickSel.preference, photos: $('fPhotos').value.split('\n').map((s) => s.trim()).filter(Boolean).slice(-6) };
+    let data;
+    try { data = await api('/profile', { method: 'POST', body: JSON.stringify(payload) }); }
+    catch (e1) { await new Promise((r) => setTimeout(r, 1200)); data = await api('/profile', { method: 'POST', body: JSON.stringify(payload) }); }
     me = data.profile;
+    if (!me.age || !me.gender || !me.preference) throw new Error('El perfil no se guardó completo. Toca crear otra vez.');
+    try { localStorage.removeItem('ms_draft'); } catch (e) {}
     fillProfileForm(me);
     updateSyncPill();
     prefillQuickCreate();
@@ -662,6 +683,7 @@ async function init() {
   wireChips('qGender', 'gender');
   wireChips('qPreference', 'preference');
   $('btnQuickCreate').addEventListener('click', quickCreate);
+  ['qName', 'qAge'].forEach((id) => $(id).addEventListener('input', saveDraft));
   $('btnDeleteAccount').addEventListener('click', deleteAccount);
   $('btnAdmin').addEventListener('click', async () => { const qtext = $('adminQ').value; const d = await api('/admin?q=' + encodeURIComponent(qtext||'')); $('adminOut').innerHTML = (d.users||[]).map(u=>`<p>${esc(u.name)} · ${u.telegram_id} <button data-admin-user="${u.telegram_id}">Ver chats</button></p>`).join('') + '<p>Reportes: ' + (d.reports||[]).length + '</p>'; document.querySelectorAll('[data-admin-user]').forEach(b=>b.addEventListener('click', async()=>{ const dd=await api('/admin?telegram_id='+b.dataset.adminUser); $('adminOut').innerHTML=(dd.messages||[]).map(m=>`<p>${esc(m.sender_telegram_id)}: ${esc(m.body)}</p>`).join('')||'Sin mensajes'; })); });
   $('btnMatchChat').addEventListener('click', () => {
