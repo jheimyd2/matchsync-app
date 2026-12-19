@@ -101,14 +101,14 @@ function updateSyncPill() {
 async function saveProfile(ev) {
   ev.preventDefault();
   const payload = {
-    name: $('fName').value.trim(),
-    age: $('fAge').value ? Number($('fAge').value) : null,
-    gender: $('fGender').value || null,
-    preference: $('fPreference').value || null,
+    name: $('fName').value.trim() || (me && me.name) || '',
+    age: $('fAge').value ? Number($('fAge').value) : (me && me.age) || null,
+    gender: $('fGender').value || (me && me.gender) || null,
+    preference: $('fPreference').value || (me && me.preference) || null,
     bio: $('fBio').value.trim(),
     interests: $('fInterests').value.split(',').map((s) => s.trim()).filter(Boolean),
     intimate_fantasy: $('fFantasy').value.trim() || null,
-    photos: $('fPhotos').value.split('\n').map((s) => s.trim()).filter(Boolean),
+    photos: $('fPhotos').value.split('\n').map((s) => s.trim()).filter(Boolean).length ? $('fPhotos').value.split('\n').map((s) => s.trim()).filter(Boolean) : ((me && me.photos) || []),
     lang: $('fLang').value,
     is_paused: $('fPaused').checked,
   };
@@ -172,7 +172,9 @@ async function quickCreate() {
   // La foto no bloquea crear el perfil: se puede agregar después en Mi Perfil.
   saveDraft();
   try {
-    const payload = { name, age, gender: quickSel.gender, preference: quickSel.preference, photos: $('fPhotos').value.split('\n').map((s) => s.trim()).filter(Boolean).slice(-6) };
+    const newPhotos = $('fPhotos').value.split('\n').map((s) => s.trim()).filter(Boolean).slice(-6);
+    const payload = { name, age, gender: quickSel.gender, preference: quickSel.preference };
+    if (newPhotos.length) payload.photos = newPhotos; // merge: sin foto nueva, se conservan las de antes
     let data;
     try { data = await api('/profile', { method: 'POST', body: JSON.stringify(payload) }); }
     catch (e1) { await new Promise((r) => setTimeout(r, 1200)); data = await api('/profile', { method: 'POST', body: JSON.stringify(payload) }); }
