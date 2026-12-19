@@ -67,6 +67,7 @@ async function loadProfile() {
   try {
     const data = await api('/profile');
     me = data.profile;
+    try { localStorage.setItem('ms_me', JSON.stringify(me)); } catch (e) {}
     fillProfileForm(me);
     updateSyncPill();
     return me;
@@ -703,9 +704,17 @@ async function init() {
     prefillQuickCreate();
     return;
   }
+  // Auto-login: Telegram identifica la cuenta; si ya existe perfil, entra directo.
+  try { const cached = JSON.parse(localStorage.getItem('ms_me') || 'null'); if (cached && cached.age && cached.gender && cached.preference) me = cached; } catch (e) {}
   await loadProfile();
   prefillQuickCreate();
-  if (!me || !me.age || !me.gender || !me.preference) {
+  if (!me) {
+    // No se pudo cargar: nunca pedir crear cuenta nueva por un fallo de red.
+    showView('discover');
+    $('cardStage').innerHTML = '<div class="card glass empty-card">No se pudo cargar tu cuenta.<br>Cierra y abre MatchSync otra vez.</div>';
+    return;
+  }
+  if (!me.age || !me.gender || !me.preference) {
     showView('profile');
     toast('Crea tu perfil en 10 segundos');
     return;
